@@ -60,7 +60,8 @@ internal sealed class ConditionalStepExecutor
             StepName = conditional.Name,
             Success = result.Success,
             Output = result.Output,
-            Usage = result.Usage
+            Usage = result.Usage,
+            Failures = result.Failures
         };
     }
 }

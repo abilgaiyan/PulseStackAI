@@ -65,7 +65,8 @@ internal sealed class SwitchStepExecutor
             StepName = switchStep.Name,
             Success = result?.Success ?? true,
             Output = result?.Output ?? context.CurrentOutput,
-            Usage = result?.Usage
+            Usage = result?.Usage,
+            Failures = result?.Failures ?? []
         };
     }
 }
