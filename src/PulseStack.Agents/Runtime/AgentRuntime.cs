@@ -296,11 +296,8 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
         while (true)
         {
-            var attemptContext = new AgentExecutionContext(
-                context, new List<ChatMessage>(), cancellationToken, agent,
-                executionContext.Services, executionId: executionContext.ExecutionId,
-                branchId: executionContext.BranchId, startedAt: executionContext.StartedAt,
-                metadata: executionContext.Metadata, eventDispatcher: executionContext.EventDispatcher);
+            var attemptContext = executionContext.CreateAttempt(context, agent, cancellationToken);
+            var responseAccounted = false;
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -323,6 +320,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     ?? AgentRuntimeMetadata.ResolveModel(agent);
 
                 attemptUsages.Add(response.Usage);
+                responseAccounted = true;
 
                 var completedAt =
                     DateTimeOffset.UtcNow;
@@ -372,8 +370,11 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
             }
             catch (Exception ex)
             {
-                attemptUsages.AddRange(attemptContext.ReportedUsage);
-                attemptUsages.Add(null);
+                if (!responseAccounted)
+                {
+                    attemptUsages.AddRange(attemptContext.ReportedUsage);
+                    attemptUsages.Add(null);
+                }
                 if (retryCount < policy.MaxRetries)
                 {
                     retryCount++;
