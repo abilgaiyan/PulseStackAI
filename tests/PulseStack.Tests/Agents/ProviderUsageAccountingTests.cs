@@ -1,6 +1,7 @@
 using Microsoft.Extensions.AI;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Agents.Runtime;
 using PulseStack.Core.Security;
 using PulseStack.Core.Tools;
@@ -57,7 +58,45 @@ public sealed class ProviderUsageAccountingTests
         Assert.False(usage.IsPartial);
     }
 
-    private sealed class Client(bool missingIntermediateUsage, int toolResponses = 1) : IChatClient
+    [Theory]
+    [InlineData(0, false, 7L)]
+    [InlineData(1, true, 14L)]
+    public async Task Failed_attempt_preserves_reported_usage(int retries, bool success, long tokens)
+    {
+        var failure = new InvalidOperationException("provider failed");
+        using var client = new Client(false, failure: failure);
+        var tools = new ToolRegistry();
+        tools.Register(new CalculatorTool());
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools);
+        var agent = new RuntimeAgent(runtime);
+        var context = new PipelineContext { Input = "calculate", CurrentOutput = "calculate" };
+        var execution = new AgentExecutionContext(context, [], CancellationToken.None, agent);
+        var result = await runtime.ExecuteAsync(agent, context, execution,
+            new PipelineExecutionPolicy { MaxRetries = retries });
+        Assert.Equal(success, result.Success);
+        Assert.Equal(retries, result.RetryCount);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal(tokens, usage.TotalTokens);
+        Assert.True(usage.IsPartial);
+        if (!success)
+            Assert.Same(failure, result.Exception);
+        Assert.Equal(2 + retries, client.Calls);
+    }
+
+    private sealed class RuntimeAgent(AgentRuntime runtime) : IAgent, IRuntimeAgentExecutor
+    {
+        public string Name => "usage-test";
+        public Task<AgentResponse> RunAsync(string input, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+        public IAsyncEnumerable<string> StreamAsync(string input, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+        public Task<AgentResponse> RunAsync(PipelineContext context, AgentExecutionContext executionContext,
+            CancellationToken cancellationToken = default)
+            => runtime.RunCoreAsync(context, executionContext, cancellationToken);
+    }
+
+    private sealed class Client(bool missingIntermediateUsage, int toolResponses = 1, Exception? failure = null) : IChatClient
     {
         public int Calls { get; private set; }
 
@@ -66,6 +105,8 @@ public sealed class ProviderUsageAccountingTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
+            if (Calls == 2 && failure is not null)
+                throw failure;
             var response = new ChatResponse(new ChatMessage(ChatRole.Assistant,
                 Calls <= toolResponses ? "{\"tool\":\"calculator\",\"input\":\"5 * 5\"}" : "25"));
             if (Calls != 1 || !missingIntermediateUsage)
