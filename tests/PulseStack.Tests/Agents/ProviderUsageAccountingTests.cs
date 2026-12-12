@@ -84,6 +84,59 @@ public sealed class ProviderUsageAccountingTests
         Assert.Equal(2 + retries, client.Calls);
     }
 
+    [Fact]
+    public void Total_only_usage_survives_aggregation()
+    {
+        var response = new ChatResponse(new ChatMessage(ChatRole.Assistant, "answer"))
+        {
+            Usage = new UsageDetails { TotalTokenCount = 100 }
+        };
+        var usage = Assert.IsType<AIUsage>(new ChatResponseUsageExtractor()
+            .Extract(response, new UsageExtractionContext()));
+        Assert.Equal(100L, usage.TotalTokens);
+        Assert.Equal(0L, usage.PromptTokens);
+        Assert.Equal(0L, usage.CompletionTokens);
+        Assert.True(usage.IsPartial);
+        var aggregate = new PulseStack.Agents.Runtime.Usage.UsageAggregator()
+            .Aggregate([usage, new AIUsage { PromptTokens = 5, CompletionTokens = 2 }, null]);
+        Assert.Equal(107L, aggregate.TotalTokens);
+        Assert.True(aggregate.IsPartial);
+    }
+
+    [Fact]
+    public async Task Cancelled_execution_propagates_cancellation()
+    {
+        using var client = new Client(false);
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, new ToolRegistry());
+        var agent = new RuntimeAgent(runtime);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var context = new PipelineContext { Input = "calculate", CurrentOutput = "calculate" };
+        var execution = new AgentExecutionContext(context, [], cancellation.Token, agent);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runtime.ExecuteAsync(
+            agent, context, execution, new PipelineExecutionPolicy { MaxRetries = 1 }, cancellation.Token));
+        Assert.Equal(0, client.Calls);
+    }
+
+    [Fact]
+    public void Attempt_and_branch_usage_collections_are_independent()
+    {
+        using var client = new Client(false);
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, new ToolRegistry());
+        var agent = new RuntimeAgent(runtime);
+        var context = new PipelineContext { Input = "calculate", CurrentOutput = "calculate" };
+        var execution = new AgentExecutionContext(context, [], CancellationToken.None, agent);
+        var first = execution.CreateAttempt(context, agent, CancellationToken.None);
+        var second = execution.CreateAttempt(context, agent, CancellationToken.None);
+        var branch = execution.CreateBranch();
+        first.ReportedUsage.Add(new AIUsage { PromptTokens = 5 });
+        Assert.Empty(second.ReportedUsage);
+        Assert.Empty(branch.ReportedUsage);
+        Assert.Empty(execution.ReportedUsage);
+    }
+
     private sealed class RuntimeAgent(AgentRuntime runtime) : IAgent, IRuntimeAgentExecutor
     {
         public string Name => "usage-test";
