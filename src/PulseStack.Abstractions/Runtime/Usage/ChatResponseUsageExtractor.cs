@@ -31,6 +31,10 @@ public sealed class ChatResponseUsageExtractor : IUsageExtractor
 
         return new AIUsage
         {
+            IsPartial = response.Usage.InputTokenCount is null
+                || response.Usage.OutputTokenCount is null
+                || (response.Usage.TotalTokenCount is long total
+                    && total != promptTokens + completionTokens),
             Provider =
                 context.Provider
                 ?? string.Empty,
