@@ -10,4 +10,9 @@ public sealed class StepExecutionResult
     public string? Output { get; init; }
 
     public AIUsage? Usage { get; init; }
+
+    /// <summary>Terminal failures in execution order; empty for successful steps.</summary>
+    public IReadOnlyList<StepFailure> Failures { get; init; } = Array.Empty<StepFailure>();
+
+    public StepFailure? Failure => Failures.FirstOrDefault();
 }

@@ -47,7 +47,12 @@ internal sealed class RunStepExecutor
             StepName = agent.Name,
             Success = result.Success,
             Output = result.Output,
-            Usage = result.Usage
+            Usage = result.Usage,
+            Failures = result.Success ? [] : Array.AsReadOnly(new[]
+            {
+                new StepFailure(runStep.Id, runStep.Name, "AgentExecutionFailed",
+                    "Agent execution failed. Check runtime diagnostics for the cause.")
+            })
         };
     }
 }

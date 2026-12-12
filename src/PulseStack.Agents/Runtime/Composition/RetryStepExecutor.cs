@@ -45,7 +45,8 @@ internal sealed class RetryStepExecutor
                     StepName = retryStep.Name,
                     Success = lastResult.Success,
                     Output = lastResult.Output,
-                    Usage = lastResult.Usage
+                    Usage = lastResult.Usage,
+                    Failures = lastResult.Failures
                 };
             }
         }
@@ -55,7 +56,8 @@ internal sealed class RetryStepExecutor
             StepName = retryStep.Name,
             Success = lastResult!.Success,
             Output = lastResult.Output,
-            Usage = lastResult.Usage
+            Usage = lastResult.Usage,
+                    Failures = lastResult.Failures
         };
     }        
     

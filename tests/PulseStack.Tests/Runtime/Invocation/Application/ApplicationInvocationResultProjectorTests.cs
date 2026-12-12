@@ -24,11 +24,13 @@ public sealed class ApplicationInvocationResultProjectorTests
             Output = null,
             Usage = null
         };
+        var failure = new StepFailure(WorkflowStepId.New(), "second", "AgentExecutionFailed", "Safe failure");
         var second = new StepExecutionResult
         {
             StepName = "second",
             Success = false,
-            Output = "output"
+            Output = "output",
+            Failures = [failure]
         };
         var steps = new List<StepExecutionResult> { first, second };
         var execution = new WorkflowExecutionResult
@@ -47,6 +49,7 @@ public sealed class ApplicationInvocationResultProjectorTests
         Assert.Equal(new[] { first, second }, result.Steps);
         Assert.Same(first, result.Steps[0]);
         Assert.Same(second, result.Steps[1]);
+        Assert.Same(failure, Assert.Single(result.Steps[1].Failures));
 
         steps.Clear();
         Assert.Equal(new[] { first, second }, result.Steps);

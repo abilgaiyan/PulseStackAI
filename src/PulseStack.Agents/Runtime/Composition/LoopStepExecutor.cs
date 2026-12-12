@@ -47,7 +47,8 @@ internal sealed class LoopStepExecutor
                     StepName = loopStep.Name,
                     Success = lastResult.Success,
                     Output = lastResult.Output,
-                    Usage = lastResult.Usage
+                    Usage = lastResult.Usage,
+                    Failures = lastResult.Failures
                 };
             }
         }

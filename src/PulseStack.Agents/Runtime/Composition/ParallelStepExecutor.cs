@@ -54,6 +54,7 @@ internal sealed class ParallelStepExecutor
             StepName = ParallelStep.Name,
             Success = results.All(x => x.Success),
             Output = output,
+            Failures = Array.AsReadOnly(results.SelectMany(x => x.Failures).ToArray()),
             Usage =
                 results.Any(x => x.Usage is not null)
                     ? new UsageAggregator()
