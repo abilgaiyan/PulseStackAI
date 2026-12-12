@@ -151,6 +151,41 @@ public class WorkflowRuntimeTests
                 new TestWorkflowStep("cancelled"), new PipelineContext(), cancellation.Token));
     }
 
+    [Fact]
+    public async Task Workflow_aggregates_top_level_usage_and_measures_duration()
+    {
+        var workflow = new Workflow("metrics")
+            .Add(new TestWorkflowStep("first"))
+            .Add(new TestWorkflowStep("second"));
+        var runtime = new WorkflowRuntime(
+            [new ResultExecutor(new StepExecutionResult
+            {
+                Success = true,
+                Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 }
+            })], new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(workflow, new PipelineContext());
+
+        Assert.True(result.Success);
+        Assert.Equal(14L, result.Usage!.TotalTokens);
+        Assert.False(result.Usage.IsPartial);
+        Assert.True(result.Duration is { } duration && duration >= TimeSpan.Zero);
+        Assert.All(result.Steps, step =>
+            Assert.True(step.Duration is { } elapsed && elapsed <= result.Duration!.Value));
+    }
+
+    [Fact]
+    public async Task Empty_workflow_has_duration_but_no_reported_usage()
+    {
+        var runtime = new WorkflowRuntime([], new RuntimeEventDispatcher());
+        var result = await runtime.ExecuteAsync(new Workflow("empty"), new PipelineContext());
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Steps);
+        Assert.Null(result.Usage);
+        Assert.True(result.Duration is { } duration && duration >= TimeSpan.Zero);
+    }
+
     private sealed class ResultExecutor(StepExecutionResult result) : IStepExecutor
     {
         public bool CanExecute(IWorkflowStep step) => true;
