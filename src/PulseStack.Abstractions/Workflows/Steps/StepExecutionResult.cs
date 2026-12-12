@@ -9,6 +9,9 @@ public sealed class StepExecutionResult
 
     public string? Output { get; init; }
 
+    /// <summary>Elapsed execution time, when measured by the runtime.</summary>
+    public TimeSpan? Duration { get; init; }
+
     public AIUsage? Usage { get; init; }
 
     /// <summary>Terminal failures in execution order; empty for successful steps.</summary>
