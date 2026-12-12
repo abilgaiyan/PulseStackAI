@@ -1,3 +1,8 @@
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Abstractions.Workflows.Steps;
+using PulseStack.Agents.Runtime.Composition;
+using PulseStack.Agents.Runtime.Diagnostics;
+using PulseStack.Tests.Fakes;
 using System.Reflection;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Assets;
@@ -325,6 +330,60 @@ public sealed class ApplicationInvokerTests
 
         Assert.Equal("recovered", recovered.FinalOutput);
         Assert.Equal(2, runtime.CallCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InvokeAsync_preserves_real_workflow_execution_metrics(bool success)
+    {
+        var first = new RunStep(new FakeAgent("first", "output"));
+        var second = new RunStep(new FakeAgent("second", "output"));
+        var application = Application(
+            Reference(AssetType.Project, "metrics"),
+            Reference(AssetType.Workflow, "metrics"),
+            new Workflow("entry").Add(first).Add(second));
+        var runtime = new WorkflowRuntime(
+            [new MetricsExecutor(success)], new RuntimeEventDispatcher());
+        var invoker = new ApplicationInvoker(runtime, new ApplicationInvocationCoordinationAuthority());
+
+        var result = await invoker.InvokeAsync(application, new ApplicationInvocationRequest("input"));
+
+        Assert.Same(application.Project, result.Project);
+        Assert.Same(application.EntryWorkflow, result.EntryWorkflow);
+        Assert.Equal(success, result.Success);
+        Assert.Equal("output", result.FinalOutput);
+        Assert.Equal(14L, result.Usage!.TotalTokens);
+        Assert.False(result.Usage.IsPartial);
+        Assert.Equal(2, result.Steps.Count);
+        Assert.True(result.Duration is { } duration && duration >= TimeSpan.Zero);
+        Assert.All(result.Steps, step =>
+        {
+            Assert.True(step.Duration is { } elapsed && elapsed >= TimeSpan.Zero &&
+                elapsed <= result.Duration!.Value);
+            Assert.Equal(success, step.Success);
+            Assert.Equal(success, step.Failures.Count == 0);
+        });
+    }
+
+    private sealed class MetricsExecutor(bool success) : IStepExecutor
+    {
+        public bool CanExecute(IWorkflowStep step) => step is RunStep;
+
+        public Task<StepExecutionResult> ExecuteAsync(
+            IWorkflowStep step, PipelineContext context, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            context.CurrentOutput = "output";
+            return Task.FromResult(new StepExecutionResult
+            {
+                StepName = step.Name,
+                Success = success,
+                Output = context.CurrentOutput,
+                Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 },
+                Failures = success ? [] : [new StepFailure(step.Id, step.Name, "Failure", "Safe failure")]
+            });
+        }
     }
 
     private static async Task WaitUntilAsync(Func<bool> predicate, TimeSpan timeout)
