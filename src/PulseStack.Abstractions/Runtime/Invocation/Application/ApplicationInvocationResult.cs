@@ -1,3 +1,4 @@
+using PulseStack.Abstractions.Runtime.Usage;
 using System.Collections.ObjectModel;
 using PulseStack.Abstractions.Assets;
 using PulseStack.Abstractions.Runtime.Realization.Application;
@@ -17,12 +18,29 @@ public sealed class ApplicationInvocationResult
 
     public IReadOnlyList<StepExecutionResult> Steps { get; }
 
+    /// <summary>Elapsed workflow execution time, excluding application preparation.</summary>
+    public TimeSpan? Duration { get; }
+
+    public AIUsage? Usage { get; }
+
     public ApplicationInvocationResult(
         AssetReference project,
         AssetReference entryWorkflow,
         bool success,
         string finalOutput,
         IReadOnlyList<StepExecutionResult> steps)
+        : this(project, entryWorkflow, success, finalOutput, steps, null, null)
+    {
+    }
+
+    public ApplicationInvocationResult(
+        AssetReference project,
+        AssetReference entryWorkflow,
+        bool success,
+        string finalOutput,
+        IReadOnlyList<StepExecutionResult> steps,
+        TimeSpan? duration,
+        AIUsage? usage)
     {
         ApplicationRealizationContract.EnsureValidReference(project, nameof(project));
         ApplicationRealizationContract.EnsureValidReference(entryWorkflow, nameof(entryWorkflow));
@@ -63,5 +81,7 @@ public sealed class ApplicationInvocationResult
         Success = success;
         FinalOutput = finalOutput;
         Steps = Array.AsReadOnly(snapshot);
+        Duration = duration;
+        Usage = usage;
     }
 }
