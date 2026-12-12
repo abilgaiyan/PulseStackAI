@@ -49,6 +49,8 @@ internal static class ApplicationInvocationResultProjector
             application.EntryWorkflow,
             executionResult.Success,
             executionResult.FinalOutput,
-            steps);
+            steps,
+            executionResult.Duration,
+            executionResult.Usage);
     }
 }
