@@ -57,7 +57,7 @@ public sealed class KnowledgeExecutionTests
         Assert.Equal(1, source.Calls);
         Assert.Equal(2, client.Calls.Count);
         foreach (var call in client.Calls)
-            Assert.Single(call.Where(message => message.Text.StartsWith("Retrieved reference material")));
+            Assert.Single(call, message => message.Text.StartsWith("Retrieved reference material"));
         await runtime.RunAsync(new PipelineContext { Input = "second", CurrentOutput = "second" });
         Assert.Equal(2, source.Calls);
     }
@@ -167,7 +167,7 @@ public sealed class KnowledgeExecutionTests
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
             await foreach (var chunk in Runtime(unused, [invalid]).StreamAsync("input"))
-                Assert.True(false, "No chunk should be yielded.");
+                Assert.Fail("No chunk should be yielded.");
         });
         Assert.Empty(unused.Calls);
     }
@@ -211,7 +211,7 @@ public sealed class KnowledgeExecutionTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
             await foreach (var chunk in Runtime(client, [source], memory).StreamAsync("input", cancellation.Token))
-                Assert.True(false, "No chunk should be yielded.");
+                Assert.Fail("No chunk should be yielded.");
         });
         Assert.Empty(client.Calls);
         Assert.Empty(memory.Messages);
