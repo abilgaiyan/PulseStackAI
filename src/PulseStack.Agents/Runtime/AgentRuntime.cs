@@ -12,6 +12,7 @@ using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Agents.Runtime.Diagnostics.Events;
 using PulseStack.Agents.Runtime.Tools;
+using PulseStack.Agents.Runtime.Usage;
 using RuntimeToolExecutor = PulseStack.Agents.Runtime.Tools.ToolExecutor;
 
 namespace PulseStack.Agents.Runtime;
@@ -228,7 +229,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     completedAt - startedAt,
                     SnapshotMetadata(executionContext.Metadata)));
 
-            return ToAgentResponse(response);
+            return response;
         }
         catch (Exception ex)
         {
@@ -443,7 +444,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                 agentExecutionContext,
                 options);
 
-        return ToAgentResponse(response);
+        return response;
     }
 
     public async IAsyncEnumerable<string> StreamAsync(
@@ -576,7 +577,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         messages.AddRange(_memory.Messages);
     }
 
-    private async Task<ChatResponse> ExecuteToolLoopAsync(
+    private async Task<AgentResponse> ExecuteToolLoopAsync(
         AgentExecutionContext executionContext,
         ChatOptions options)
     {
@@ -587,6 +588,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         }
 
         var client = ResolveClient();
+        var usages = new List<AIUsage?>();
         for (int i = 0; i < MaxToolIterations; i++)
         {
             executionContext.CancellationToken.ThrowIfCancellationRequested();
@@ -596,6 +598,8 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                 options,
                 executionContext.CancellationToken);
 
+            var agentResponse = ToAgentResponse(response);
+            usages.Add(agentResponse.Usage);
             var text = response.Text ?? string.Empty;
 
             var toolExecution = await _toolExecutionLoop.ExecuteAsync(
@@ -608,7 +612,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
                 PersistAssistantMessage(text);
 
-                return response;
+                return WithCumulativeUsage(agentResponse, usages);
             }
 
             var assistantMessage = new ChatMessage(
@@ -646,8 +650,18 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
         PersistAssistantMessage(fallback.Text ?? string.Empty);
 
-        return fallback;
+        var fallbackResponse = ToAgentResponse(fallback);
+        usages.Add(fallbackResponse.Usage);
+        return WithCumulativeUsage(fallbackResponse, usages);
     }
+
+    private static AgentResponse WithCumulativeUsage(AgentResponse response, List<AIUsage?> usages)
+        => response with
+        {
+            Usage = usages.Any(x => x is not null)
+                ? new UsageAggregator().Aggregate(usages)
+                : null
+        };
 
     private static Task<AgentResponse> ExecuteAgentAsync(
         IAgent agent,
