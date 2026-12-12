@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
@@ -34,6 +35,8 @@ internal sealed class AgentExecutionContext
             : new Dictionary<string, object?>(metadata);
         EventDispatcher = eventDispatcher ?? new RuntimeEventDispatcher();
     }
+
+    internal List<AIUsage?> ReportedUsage { get; } = new();
 
     public IAgent? Agent { get; }
 
