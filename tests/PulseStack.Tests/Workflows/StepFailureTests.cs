@@ -1,4 +1,6 @@
 using PulseStack.Abstractions.Agents;
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Agents.Runtime.Usage;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Abstractions.Workflows;
 using PulseStack.Abstractions.Workflows.Conditions;
@@ -95,6 +97,29 @@ public sealed class StepFailureTests
         Assert.True(result.Success);
         Assert.Empty(result.Failures);
         Assert.Equal(2, runtime.Attempts);
+        Assert.Equal(14L, result.Usage!.TotalTokens);
+    }
+
+    [Fact]
+    public void Usage_aggregation_preserves_partial_reporting()
+    {
+        var result = new UsageAggregator().Aggregate(
+            [new AIUsage { PromptTokens = 5, CompletionTokens = 2 }, null]);
+        Assert.Equal(7L, result.TotalTokens);
+        Assert.True(result.IsPartial);
+        Assert.True(new UsageAggregator().Aggregate([result]).IsPartial);
+    }
+
+    [Fact]
+    public async Task Loop_aggregates_all_iterations()
+    {
+        var child = new RunStep(new FakeAgent("child", "output"));
+        var resolver = new StepExecutorResolver([new RunStepExecutor(new StubRuntime(true))]);
+        var result = await new LoopStepExecutor(resolver).ExecuteAsync(
+            new LoopStep("loop", _ => new object[] { 1, 2, 3 }, child), new PipelineContext());
+        Assert.True(result.Success);
+        Assert.Equal(21L, result.Usage!.TotalTokens);
+        Assert.False(result.Usage.IsPartial);
     }
 
     private sealed class AlwaysTrue : ICondition
@@ -114,7 +139,7 @@ public sealed class StepFailureTests
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new AgentExecutionResult { Success = ++Attempts == 2 });
+            return Task.FromResult(new AgentExecutionResult { Success = ++Attempts == 2, Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 } });
         }
     }
 
@@ -129,6 +154,7 @@ public sealed class StepFailureTests
             return Task.FromResult(new AgentExecutionResult
             {
                 Success = success,
+                Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 },
                 Exception = success ? null : new InvalidOperationException("secret-token")
             });
         }
