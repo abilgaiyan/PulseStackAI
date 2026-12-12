@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using PulseStack.Agents.Runtime.Usage;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Workflows;
 using PulseStack.Abstractions.Workflows.Steps;
@@ -30,6 +32,7 @@ internal sealed class WorkflowRuntime
         ArgumentNullException.ThrowIfNull(workflow);
         ArgumentNullException.ThrowIfNull(context);
 
+        var startedTimestamp = Stopwatch.GetTimestamp();
         var executionId = Guid.NewGuid();
 
         var startedAt = DateTimeOffset.UtcNow;
@@ -98,7 +101,11 @@ internal sealed class WorkflowRuntime
 
             FinalOutput = context.CurrentOutput ?? string.Empty,
 
-            Steps = results
+            Steps = results,
+            Usage = results.Any(x => x.Usage is not null)
+                ? new UsageAggregator().Aggregate(results.Select(x => x.Usage))
+                : null,
+            Duration = Stopwatch.GetElapsedTime(startedTimestamp)
         };
     }
 }
