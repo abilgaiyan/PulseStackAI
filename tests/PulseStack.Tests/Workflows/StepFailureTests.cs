@@ -59,7 +59,7 @@ public sealed class StepFailureTests
     {
         var child = new RunStep(new FakeAgent("child", "output"));
         var resolver = new StepExecutorResolver([new RunStepExecutor(new StubRuntime(false))]);
-        (IWorkflowStep step, IStepExecutor executor) = kind switch
+        (IWorkflowStep Step, IStepExecutor Executor) selection = kind switch
         {
             "retry" => (new RetryStep("retry", child), new RetryStepExecutor(resolver)),
             "conditional" => (new ConditionalStep("if", new AlwaysTrue(), child), new ConditionalStepExecutor(resolver)),
@@ -67,7 +67,7 @@ public sealed class StepFailureTests
             _ => (new SwitchStep("switch", _ => "match", [new SwitchCase("match", child)]), new SwitchStepExecutor(resolver))
         };
 
-        var result = await executor.ExecuteAsync(step, new PipelineContext());
+        var result = await selection.Executor.ExecuteAsync(selection.Step, new PipelineContext());
         Assert.False(result.Success);
         Assert.Equal(child.Id, Assert.Single(result.Failures).StepId);
     }
