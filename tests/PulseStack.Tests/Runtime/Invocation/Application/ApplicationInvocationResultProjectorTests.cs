@@ -1,3 +1,5 @@
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Abstractions.Runtime.Invocation.Application;
 using System.Reflection;
 using PulseStack.Abstractions.Assets;
 using PulseStack.Abstractions.Runtime.Pipeline;
@@ -37,11 +39,15 @@ public sealed class ApplicationInvocationResultProjectorTests
         {
             Success = success,
             FinalOutput = "  exact final output  ",
-            Steps = steps
+            Steps = steps,
+            Duration = TimeSpan.FromSeconds(2),
+            Usage = new AIUsage { PromptTokens = 5, IsPartial = true }
         };
 
         var result = ApplicationInvocationResultProjector.Project(application, execution);
 
+        Assert.Equal(execution.Duration, result.Duration);
+        Assert.Same(execution.Usage, result.Usage);
         Assert.Same(application.Project, result.Project);
         Assert.Same(application.EntryWorkflow, result.EntryWorkflow);
         Assert.Equal(success, result.Success);
@@ -115,6 +121,21 @@ public sealed class ApplicationInvocationResultProjectorTests
             () => ApplicationInvocationResultProjector.Project(Application(), execution));
 
         Assert.Contains("null step", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Legacy_constructor_and_projection_preserve_unknown_metrics()
+    {
+        var application = Application();
+        var legacy = new ApplicationInvocationResult(
+            application.Project, application.EntryWorkflow, true, "", []);
+        var projected = ApplicationInvocationResultProjector.Project(
+            application, new WorkflowExecutionResult { Success = true });
+
+        Assert.Null(legacy.Duration);
+        Assert.Null(legacy.Usage);
+        Assert.Null(projected.Duration);
+        Assert.Null(projected.Usage);
     }
 
     private static RealizedApplication Application()

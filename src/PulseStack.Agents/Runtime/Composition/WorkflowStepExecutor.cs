@@ -40,12 +40,12 @@ internal sealed class WorkflowStepExecutor
             StepName = workflow.Name,
             Success = result.Success,
             Output = result.FinalOutput,
-            Usage =
+            Usage = result.Usage ?? (
                 result.Steps.Any(x => x.Usage is not null)
                     ? new UsageAggregator()
                         .Aggregate(
                             result.Steps.Select(x => x.Usage))
-                    : null
+                    : null)
         };
     }
 }
