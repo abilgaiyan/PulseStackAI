@@ -22,9 +22,9 @@ public sealed class ChatResponseUsageExtractor : IUsageExtractor
         var completionTokens =
             response.Usage.OutputTokenCount ?? 0;
 
-        if (promptTokens == 0
-            && completionTokens == 0
-            && (response.Usage.TotalTokenCount ?? 0) == 0)
+        if (response.Usage.InputTokenCount is null
+            && response.Usage.OutputTokenCount is null
+            && response.Usage.TotalTokenCount is null)
         {
             return null;
         }
