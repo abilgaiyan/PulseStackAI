@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
@@ -35,6 +36,8 @@ internal sealed class AgentExecutionContext
         EventDispatcher = eventDispatcher ?? new RuntimeEventDispatcher();
     }
 
+    internal List<AIUsage?> ReportedUsage { get; } = new();
+
     public IAgent? Agent { get; }
 
     public Guid ExecutionId { get; }
@@ -58,6 +61,11 @@ internal sealed class AgentExecutionContext
     public IServiceProvider? Services { get; }
 
     private IPipelineContextCloner PipelineContextCloner { get; }
+
+    internal AgentExecutionContext CreateAttempt(PipelineContext context, IAgent agent, CancellationToken cancellationToken)
+        => new(context, new List<ChatMessage>(Messages), cancellationToken, agent,
+            Services, PipelineContextCloner, ExecutionId, BranchId, StartedAt,
+            Metadata, EventDispatcher);
 
     public AgentExecutionContext CreateBranch()
     {

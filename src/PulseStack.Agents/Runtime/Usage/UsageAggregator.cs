@@ -9,15 +9,22 @@ public sealed class UsageAggregator
     {
         ArgumentNullException.ThrowIfNull(usages);
 
+        var snapshot = usages.ToList();
         var availableUsages =
-            usages
+            snapshot
                 .Where(usage => usage is not null)
                 .Select(usage => usage!)
                 .ToList();
 
         if (availableUsages.Count == 0)
         {
-            return new AIUsage();
+            return new AIUsage { IsPartial = snapshot.Count > 0 };
+        }
+
+        // Preserve the original result when no aggregation is needed.
+        if (snapshot.Count == 1)
+        {
+            return availableUsages[0];
         }
 
         var providers =
@@ -36,6 +43,8 @@ public sealed class UsageAggregator
 
         return new AIUsage
         {
+            ReportedTotalTokens = availableUsages.Sum(usage => usage.TotalTokens),
+            IsPartial = snapshot.Any(x => x is null || x.IsPartial),
             Provider =
                 providers.Count == 1
                     ? providers[0]

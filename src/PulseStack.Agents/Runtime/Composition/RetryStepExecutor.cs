@@ -1,4 +1,6 @@
 using PulseStack.Abstractions.Agents;
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Agents.Runtime.Usage;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Abstractions.Workflows;
 using PulseStack.Abstractions.Workflows.Steps;
@@ -27,6 +29,7 @@ internal sealed class RetryStepExecutor
             (RetryStep)step;
 
         StepExecutionResult? lastResult = null;
+        var usages = new List<AIUsage?>();
 
         for (var attempt = 1;
             attempt <= retryStep.MaxAttempts;
@@ -38,6 +41,8 @@ internal sealed class RetryStepExecutor
                     context,
                     cancellationToken);
 
+            usages.Add(lastResult.Usage);
+
             if (lastResult.Success)
             {
                 return new StepExecutionResult
@@ -45,7 +50,7 @@ internal sealed class RetryStepExecutor
                     StepName = retryStep.Name,
                     Success = lastResult.Success,
                     Output = lastResult.Output,
-                    Usage = lastResult.Usage,
+                    Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null,
                     Failures = lastResult.Failures
                 };
             }
@@ -56,8 +61,8 @@ internal sealed class RetryStepExecutor
             StepName = retryStep.Name,
             Success = lastResult!.Success,
             Output = lastResult.Output,
-            Usage = lastResult.Usage,
-                    Failures = lastResult.Failures
+            Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null,
+            Failures = lastResult.Failures
         };
     }        
     

@@ -22,15 +22,20 @@ public sealed class ChatResponseUsageExtractor : IUsageExtractor
         var completionTokens =
             response.Usage.OutputTokenCount ?? 0;
 
-        if (promptTokens == 0
-            && completionTokens == 0
-            && (response.Usage.TotalTokenCount ?? 0) == 0)
+        if (response.Usage.InputTokenCount is null
+            && response.Usage.OutputTokenCount is null
+            && response.Usage.TotalTokenCount is null)
         {
             return null;
         }
 
         return new AIUsage
         {
+            ReportedTotalTokens = response.Usage.TotalTokenCount,
+            IsPartial = response.Usage.InputTokenCount is null
+                || response.Usage.OutputTokenCount is null
+                || (response.Usage.TotalTokenCount is long total
+                    && total != promptTokens + completionTokens),
             Provider =
                 context.Provider
                 ?? string.Empty,

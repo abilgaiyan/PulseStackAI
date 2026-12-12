@@ -1,4 +1,6 @@
 using PulseStack.Abstractions.Agents;
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Agents.Runtime.Usage;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Abstractions.Workflows;
 using PulseStack.Abstractions.Workflows.Steps;
@@ -29,6 +31,7 @@ internal sealed class LoopStepExecutor
         var loopStep = (LoopStep)step;
 
         StepExecutionResult? lastResult = null;
+        var usages = new List<AIUsage?>();
 
         foreach (var item in loopStep.Items(context))
         {
@@ -40,6 +43,8 @@ internal sealed class LoopStepExecutor
                     context,
                     cancellationToken);
 
+            usages.Add(lastResult.Usage);
+
             if (!lastResult.Success)
             {
                 return new StepExecutionResult
@@ -47,7 +52,7 @@ internal sealed class LoopStepExecutor
                     StepName = loopStep.Name,
                     Success = lastResult.Success,
                     Output = lastResult.Output,
-                    Usage = lastResult.Usage,
+                    Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null,
                     Failures = lastResult.Failures
                 };
             }
@@ -58,7 +63,7 @@ internal sealed class LoopStepExecutor
             StepName = loopStep.Name,
             Success = lastResult?.Success ?? true,
             Output = lastResult?.Output ?? context.CurrentOutput,
-            Usage = lastResult?.Usage
+            Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null
         };
     }
 }
