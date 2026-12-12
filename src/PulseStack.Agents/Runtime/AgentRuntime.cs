@@ -291,8 +291,8 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                 executionContext.BranchId,
                 SnapshotPipelineMetadata(context.Items)));
 
-                AIUsage? usage = null;
-                var model = "";
+        var attemptUsages = new List<AIUsage?>();
+        var model = "";
 
         while (true)
         {
@@ -317,8 +317,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     response.Model
                     ?? AgentRuntimeMetadata.ResolveModel(agent);
 
-                usage =
-                    response.Usage;
+                attemptUsages.Add(response.Usage);
 
                 var completedAt =
                     DateTimeOffset.UtcNow;
@@ -341,7 +340,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     Output = output,
                     Model = model,
                     RetryCount = retryCount,
-                    Usage = usage,
+                    Usage = AggregateReportedUsage(attemptUsages),
                     StartedAt = startedAt,
                     CompletedAt = completedAt
                 };
@@ -368,6 +367,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
             }
             catch (Exception ex)
             {
+                attemptUsages.Add(null);
                 if (retryCount < policy.MaxRetries)
                 {
                     retryCount++;
@@ -405,7 +405,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     Model = model,
                     RetryCount = retryCount,
                     Exception = ex,
-                    Usage = usage,
+                    Usage = AggregateReportedUsage(attemptUsages),
                     StartedAt = startedAt,
                     CompletedAt = completedAt
                 };
@@ -658,10 +658,13 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
     private static AgentResponse WithCumulativeUsage(AgentResponse response, List<AIUsage?> usages)
         => response with
         {
-            Usage = usages.Any(x => x is not null)
-                ? new UsageAggregator().Aggregate(usages)
-                : null
+            Usage = AggregateReportedUsage(usages)
         };
+
+    private static AIUsage? AggregateReportedUsage(List<AIUsage?> usages)
+        => usages.Any(x => x is not null)
+            ? new UsageAggregator().Aggregate(usages)
+            : null;
 
     private static Task<AgentResponse> ExecuteAgentAsync(
         IAgent agent,
