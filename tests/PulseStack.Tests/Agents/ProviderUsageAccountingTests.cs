@@ -41,7 +41,23 @@ public sealed class ProviderUsageAccountingTests
         Assert.Equal(missingIntermediateUsage, usage.IsPartial);
     }
 
-    private sealed class Client(bool missingIntermediateUsage) : IChatClient
+    [Fact]
+    public async Task Tool_loop_fallback_includes_all_four_responses()
+    {
+        using var client = new Client(false, 3);
+        var tools = new ToolRegistry();
+        tools.Register(new CalculatorTool());
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools);
+        var result = await runtime.RunAsync(new PipelineContext { Input = "calculate", CurrentOutput = "calculate" });
+        Assert.Equal("25", result.Text);
+        Assert.Equal(4, client.Calls);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal(28L, usage.TotalTokens);
+        Assert.False(usage.IsPartial);
+    }
+
+    private sealed class Client(bool missingIntermediateUsage, int toolResponses = 1) : IChatClient
     {
         public int Calls { get; private set; }
 
@@ -51,7 +67,7 @@ public sealed class ProviderUsageAccountingTests
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
             var response = new ChatResponse(new ChatMessage(ChatRole.Assistant,
-                Calls == 1 ? "{\"tool\":\"calculator\",\"input\":\"5 * 5\"}" : "25"));
+                Calls <= toolResponses ? "{\"tool\":\"calculator\",\"input\":\"5 * 5\"}" : "25"));
             if (Calls != 1 || !missingIntermediateUsage)
                 response.Usage = new UsageDetails { InputTokenCount = 5, OutputTokenCount = 2 };
             return Task.FromResult(response);
