@@ -181,6 +181,108 @@ public sealed class StepFailureTests
         Assert.NotNull(result.Duration);
     }
 
+    [Fact]
+    public async Task Skipped_conditional_has_duration_without_usage()
+    {
+        var child = new RunStep(new FakeAgent("child", "output"));
+        var resolver = new StepExecutorResolver([]);
+        var workflow = new Workflow("skip")
+            .Add(new ConditionalStep("if", new AlwaysFalse(), child));
+        var runtime = new WorkflowRuntime(
+            [new ConditionalStepExecutor(resolver)], new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(workflow, new PipelineContext());
+
+        Assert.True(result.Success);
+        var step = Assert.Single(result.Steps);
+        Assert.Null(step.Usage);
+        Assert.Null(result.Usage);
+        Assert.NotNull(step.Duration);
+        Assert.Empty(step.Failures);
+    }
+
+    [Fact]
+    public async Task Custom_nested_runtime_without_aggregate_uses_step_usage()
+    {
+        var nested = new Workflow("nested");
+        var runtime = new WorkflowRuntime(
+            [new WorkflowStepExecutor(new Lazy<IWorkflowRuntime>(() => new LegacyRuntime()))],
+            new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(
+            new Workflow("outer").Add(nested), new PipelineContext());
+
+        Assert.True(result.Success);
+        Assert.Equal(7L, result.Usage!.TotalTokens);
+        Assert.True(result.Usage.IsPartial);
+    }
+
+    [Fact]
+    public async Task Parallel_metrics_cover_overlapping_children()
+    {
+        var child = new RunStep(new FakeAgent("first", "output"));
+        var gate = new OverlappingExecutor();
+        var resolver = new StepExecutorResolver([gate]);
+        var parallel = new ParallelStep("parallel").Add(child)
+            .Add(new RunStep(new FakeAgent("second", "output")));
+        var runtime = new WorkflowRuntime(
+            [new ParallelStepExecutor(resolver)], new RuntimeEventDispatcher());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var result = await runtime.ExecuteAsync(
+            new Workflow("outer").Add(parallel), new PipelineContext(), timeout.Token);
+
+        Assert.Equal(2, gate.Entered);
+        Assert.True(result.Success);
+        Assert.Equal(14L, result.Usage!.TotalTokens);
+        var step = Assert.Single(result.Steps);
+        Assert.True(step.Duration is { } elapsed && elapsed >= TimeSpan.Zero &&
+            elapsed <= result.Duration!.Value);
+    }
+
+    private sealed class OverlappingExecutor : IStepExecutor
+    {
+        private readonly TaskCompletionSource _bothEntered =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _entered;
+        public int Entered => _entered;
+        public bool CanExecute(IWorkflowStep step) => step is RunStep;
+
+        public async Task<StepExecutionResult> ExecuteAsync(
+            IWorkflowStep step, PipelineContext context, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _entered) == 2)
+                _bothEntered.TrySetResult();
+            await _bothEntered.Task.WaitAsync(cancellationToken);
+            return new StepExecutionResult
+            {
+                StepName = step.Name, Success = true,
+                Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 }
+            };
+        }
+    }
+
+    private sealed class LegacyRuntime : IWorkflowRuntime
+    {
+        public Task<WorkflowExecutionResult> ExecuteAsync(
+            Workflow workflow, PipelineContext context, CancellationToken cancellationToken = default)
+            => Task.FromResult(new WorkflowExecutionResult
+            {
+                Success = true,
+                Steps = [
+                    new StepExecutionResult { Success = true, Usage = new AIUsage { PromptTokens = 7 } },
+                    new StepExecutionResult { Success = true }
+                ]
+            });
+    }
+
+    private sealed class AlwaysFalse : ICondition
+    {
+        public string Name => "false";
+        public ValueTask<bool> EvaluateAsync(PipelineContext context, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(false);
+    }
+
     private sealed class AlwaysTrue : ICondition
     {
         public string Name => "true";
