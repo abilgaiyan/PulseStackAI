@@ -62,6 +62,11 @@ internal sealed class AgentExecutionContext
 
     private IPipelineContextCloner PipelineContextCloner { get; }
 
+    internal AgentExecutionContext CreateAttempt(PipelineContext context, IAgent agent, CancellationToken cancellationToken)
+        => new(context, new List<ChatMessage>(Messages), cancellationToken, agent,
+            Services, PipelineContextCloner, ExecutionId, BranchId, StartedAt,
+            Metadata, EventDispatcher);
+
     public AgentExecutionContext CreateBranch()
     {
         var clonedContext = PipelineContextCloner.Clone(PipelineContext);
