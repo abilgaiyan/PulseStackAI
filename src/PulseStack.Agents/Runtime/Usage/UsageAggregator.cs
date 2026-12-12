@@ -43,6 +43,7 @@ public sealed class UsageAggregator
 
         return new AIUsage
         {
+            ReportedTotalTokens = availableUsages.Sum(usage => usage.TotalTokens),
             IsPartial = snapshot.Any(x => x is null || x.IsPartial),
             Provider =
                 providers.Count == 1
