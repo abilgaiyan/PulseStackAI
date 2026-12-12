@@ -65,7 +65,8 @@ internal sealed class WorkflowRuntime
                     step.GetType().Name));
 
             var result =
-                await executor.ExecuteAsync(
+                await StepExecutionTiming.ExecuteAsync(
+                    executor,
                     step,
                     context,
                     cancellationToken);
