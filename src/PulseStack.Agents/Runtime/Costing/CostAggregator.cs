@@ -1,0 +1,33 @@
+using PulseStack.Abstractions.Runtime.Usage;
+
+namespace PulseStack.Agents.Runtime.Costing;
+
+internal static class CostAggregator
+{
+    internal static AICost? Aggregate(IEnumerable<AICost?> costs)
+    {
+        ArgumentNullException.ThrowIfNull(costs);
+
+        var snapshot = costs.ToList();
+        var known = snapshot.OfType<AICost>().ToList();
+        if (known.Count == 0)
+            return null;
+
+        var currency = known[0].Currency;
+        if (string.IsNullOrWhiteSpace(currency) ||
+            known.Any(cost => !string.Equals(
+                currency, cost.Currency, StringComparison.OrdinalIgnoreCase)))
+            return null;
+
+        if (snapshot.Count == 1)
+            return known[0];
+
+        return new AICost
+        {
+            PromptCost = known.Sum(cost => cost.PromptCost),
+            CompletionCost = known.Sum(cost => cost.CompletionCost),
+            Currency = currency,
+            IsPartial = snapshot.Any(cost => cost is null || cost.IsPartial)
+        };
+    }
+}
