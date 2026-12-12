@@ -34,7 +34,8 @@ internal abstract class CompositeStepExecutor
         var executor =
             Resolver.Resolve(step);
 
-        return await executor.ExecuteAsync(
+        return await StepExecutionTiming.ExecuteAsync(
+            executor,
             step,
             context,
             cancellationToken);
