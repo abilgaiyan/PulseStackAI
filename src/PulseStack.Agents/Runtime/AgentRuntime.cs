@@ -296,6 +296,11 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
         while (true)
         {
+            var attemptContext = new AgentExecutionContext(
+                context, new List<ChatMessage>(), cancellationToken, agent,
+                executionContext.Services, executionId: executionContext.ExecutionId,
+                branchId: executionContext.BranchId, startedAt: executionContext.StartedAt,
+                metadata: executionContext.Metadata, eventDispatcher: executionContext.EventDispatcher);
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -304,7 +309,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     await ExecuteAgentAsync(
                         agent,  
                         context,
-                        executionContext,
+                        attemptContext,
                         cancellationToken);
 
                 var output =
@@ -367,6 +372,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
             }
             catch (Exception ex)
             {
+                attemptUsages.AddRange(attemptContext.ReportedUsage);
                 attemptUsages.Add(null);
                 if (retryCount < policy.MaxRetries)
                 {
@@ -442,7 +448,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         var response =
             await ExecuteToolLoopAsync(
                 agentExecutionContext,
-                options);
+                options, executionContext.ReportedUsage);
 
         return response;
     }
@@ -579,7 +585,8 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
     private async Task<AgentResponse> ExecuteToolLoopAsync(
         AgentExecutionContext executionContext,
-        ChatOptions options)
+        ChatOptions options,
+        List<AIUsage?>? reportedUsage = null)
     {
         if (_toolExecutionLoop is null)
         {
@@ -588,7 +595,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         }
 
         var client = ResolveClient();
-        var usages = new List<AIUsage?>();
+        var usages = reportedUsage ?? new List<AIUsage?>();
         for (int i = 0; i < MaxToolIterations; i++)
         {
             executionContext.CancellationToken.ThrowIfCancellationRequested();
@@ -646,12 +653,11 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
             options,
             executionContext.CancellationToken);
 
+        var fallbackResponse = ToAgentResponse(fallback);
+        usages.Add(fallbackResponse.Usage);
         executionContext.PipelineContext.CurrentOutput = fallback.Text ?? string.Empty;
 
         PersistAssistantMessage(fallback.Text ?? string.Empty);
-
-        var fallbackResponse = ToAgentResponse(fallback);
-        usages.Add(fallbackResponse.Usage);
         return WithCumulativeUsage(fallbackResponse, usages);
     }
 
