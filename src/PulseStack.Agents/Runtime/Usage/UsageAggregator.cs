@@ -21,6 +21,12 @@ public sealed class UsageAggregator
             return new AIUsage { IsPartial = snapshot.Count > 0 };
         }
 
+        // Preserve the original result when no aggregation is needed.
+        if (snapshot.Count == 1)
+        {
+            return availableUsages[0];
+        }
+
         var providers =
             availableUsages
                 .Select(usage => usage.Provider)
