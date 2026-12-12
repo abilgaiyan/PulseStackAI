@@ -17,6 +17,8 @@ public sealed class CostCalculator
 
         return new AICost
         {
+            IsPartial = usage.IsPartial,
+
             PromptCost =
                 usage.PromptTokens
                 * pricing.InputPricePerMillionTokens
