@@ -15,6 +15,8 @@ public sealed class AIUsage
     /// <summary>True when some usage is unavailable or only partially reported.</summary>
     public bool IsPartial { get; init; }
 
-    public long TotalTokens =>
-        PromptTokens + CompletionTokens;
+    /// <summary>Reported or aggregated total when distinct from the token breakdown.</summary>
+    public long? ReportedTotalTokens { get; init; }
+
+    public long TotalTokens => ReportedTotalTokens ?? (PromptTokens + CompletionTokens);
 }
