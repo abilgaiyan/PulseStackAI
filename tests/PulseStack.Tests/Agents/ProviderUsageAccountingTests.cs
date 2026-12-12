@@ -3,6 +3,8 @@ using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Agents.Runtime;
+using PulseStack.Agents.Runtime.Diagnostics;
+using PulseStack.Agents.Runtime.Diagnostics.Events;
 using PulseStack.Core.Security;
 using PulseStack.Core.Tools;
 using PulseStack.Tools.BuiltIn;
@@ -135,6 +137,48 @@ public sealed class ProviderUsageAccountingTests
         Assert.Empty(second.ReportedUsage);
         Assert.Empty(branch.ReportedUsage);
         Assert.Empty(execution.ReportedUsage);
+    }
+
+    [Theory]
+    [InlineData(0, false, 14L)]
+    [InlineData(1, true, 21L)]
+    public async Task Completion_dispatch_failure_does_not_double_count_usage(
+        int retries, bool success, long tokens)
+    {
+        using var client = new Client(false);
+        var tools = new ToolRegistry();
+        tools.Register(new CalculatorTool());
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools);
+        var agent = new RuntimeAgent(runtime);
+        var failure = new InvalidOperationException("completion dispatch failed");
+        var context = new PipelineContext { Input = "calculate", CurrentOutput = "calculate" };
+        var execution = new AgentExecutionContext(context, [], CancellationToken.None, agent,
+            eventDispatcher: new FailFirstCompletionDispatcher(failure));
+        var result = await runtime.ExecuteAsync(agent, context, execution,
+            new PipelineExecutionPolicy { MaxRetries = retries });
+        Assert.Equal(success, result.Success);
+        Assert.Equal(retries, result.RetryCount);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal(tokens, usage.TotalTokens);
+        Assert.False(usage.IsPartial);
+        Assert.Equal(2 + retries, client.Calls);
+        if (!success)
+            Assert.Same(failure, result.Exception);
+    }
+
+    private sealed class FailFirstCompletionDispatcher(Exception failure) : IRuntimeEventDispatcher
+    {
+        private bool _failed;
+
+        public void Dispatch(IRuntimeEvent runtimeEvent)
+        {
+            if (!_failed && runtimeEvent is AgentCompletedEvent { IsSuccess: true })
+            {
+                _failed = true;
+                throw failure;
+            }
+        }
     }
 
     private sealed class RuntimeAgent(AgentRuntime runtime) : IAgent, IRuntimeAgentExecutor
