@@ -1,3 +1,4 @@
+using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Agents.Runtime.Usage;
@@ -120,6 +121,64 @@ public sealed class StepFailureTests
         Assert.True(result.Success);
         Assert.Equal(21L, result.Usage!.TotalTokens);
         Assert.False(result.Usage.IsPartial);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Workflow_metrics_include_composite_usage_once(bool success)
+    {
+        var child = new RunStep(new FakeAgent("child", "output"));
+        var run = new RunStepExecutor(new StubRuntime(success));
+        var resolver = new StepExecutorResolver([run]);
+        var parallel = new ParallelStep("parallel").Add(child)
+            .Add(new RunStep(new FakeAgent("second", "output")));
+        var workflow = new Workflow("metrics")
+            .Add(new RetryStep("retry", child, 2))
+            .Add(new LoopStep("loop", _ => new object[] { 1, 2, 3 }, child))
+            .Add(parallel);
+        var runtime = new WorkflowRuntime(
+            [run, new RetryStepExecutor(resolver), new LoopStepExecutor(resolver),
+                new ParallelStepExecutor(resolver)], new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(workflow, new PipelineContext());
+
+        Assert.Equal(success, result.Success);
+        Assert.Equal(3, result.Steps.Count);
+        Assert.Equal(result.Steps.Sum(x => x.Usage!.TotalTokens), result.Usage!.TotalTokens);
+        Assert.Equal(success ? 7L : 14L, result.Steps[0].Usage!.TotalTokens);
+        Assert.Equal(14L, result.Steps[2].Usage!.TotalTokens);
+        Assert.False(result.Usage.IsPartial);
+        Assert.True(result.Duration is { } duration && duration >= TimeSpan.Zero);
+        Assert.All(result.Steps, step =>
+        {
+            Assert.True(step.Duration is { } elapsed && elapsed >= TimeSpan.Zero &&
+                elapsed <= result.Duration!.Value);
+            Assert.Equal(success, step.Success);
+            Assert.Equal(success, step.Failures.Count == 0);
+        });
+    }
+
+    [Fact]
+    public async Task Nested_workflow_usage_is_not_counted_twice()
+    {
+        var run = new RunStepExecutor(new StubRuntime(true));
+        var innerRuntime = new WorkflowRuntime([run], new RuntimeEventDispatcher());
+        var nested = new Workflow("nested")
+            .Add(new RunStep(new FakeAgent("first", "output")))
+            .Add(new RunStep(new FakeAgent("second", "output")));
+        var outer = new Workflow("outer").Add(nested);
+        var runtime = new WorkflowRuntime(
+            [new WorkflowStepExecutor(new Lazy<IWorkflowRuntime>(() => innerRuntime))],
+            new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(outer, new PipelineContext());
+
+        Assert.True(result.Success);
+        Assert.Equal(14L, result.Usage!.TotalTokens);
+        Assert.Same(Assert.Single(result.Steps).Usage, result.Usage);
+        Assert.NotNull(result.Steps[0].Duration);
+        Assert.NotNull(result.Duration);
     }
 
     private sealed class AlwaysTrue : ICondition
