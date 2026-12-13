@@ -1,5 +1,8 @@
 using FluentAssertions;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using PulseStack.Abstractions.Runtime.Costing;
+using PulseStack.Agents.DependencyInjection;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Abstractions.Runtime.Usage;
@@ -175,6 +178,72 @@ public class RuntimeUsageTests
         cost.CompletionCost.Should().Be(0.003m);
         cost.TotalCost.Should().Be(0.0045m);
         cost.Currency.Should().Be("USD");
+    }
+
+    [Theory]
+    [InlineData("configured")]
+    [InlineData("unconfigured")]
+    [InlineData("throwing")]
+    [InlineData("mixed")]
+    public async Task Pipeline_costing_respects_configuration(string scenario)
+    {
+        var services = new ServiceCollection();
+        services.AddPulseStackAgents();
+        if (scenario != "unconfigured")
+            services.AddSingleton<IModelPricingCatalog>(new TestPricingCatalog(scenario == "throwing"));
+
+        using var provider = services.BuildServiceProvider();
+        var runtime = provider.GetRequiredService<PipelineRuntime>();
+        var result = await runtime.ExecuteAsync(
+            "CostPipeline",
+            [
+                new UsageAgent("First", "first", "model-a", 10, 2),
+                new UsageAgent("Second", "second", scenario == "mixed" ? "model-b" : "model-a", 4, 1)
+            ],
+            new PipelineContext { Input = "input", CurrentOutput = "input" },
+            provider.GetRequiredService<SequentialPipelineExecutionStrategy>(),
+            cancellationToken: CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Equal(17L, result.TotalUsage.TotalTokens);
+        if (scenario == "configured")
+        {
+            Assert.NotNull(result.TotalCost);
+            Assert.Equal(0.000034m, result.TotalCost.TotalCost);
+            Assert.False(result.TotalCost.IsPartial);
+        }
+        else
+        {
+            Assert.Null(result.TotalCost);
+        }
+    }
+
+    [Fact]
+    public void Explicit_pricing_provider_is_preserved()
+    {
+        var services = new ServiceCollection();
+        var pricing = new UnconfiguredModelPricingProvider();
+        services.AddSingleton<IModelPricingProvider>(pricing);
+        services.AddPulseStackAgents();
+        using var provider = services.BuildServiceProvider();
+        Assert.Same(pricing, provider.GetRequiredService<IModelPricingProvider>());
+    }
+
+    private sealed class TestPricingCatalog(bool throws) : IModelPricingCatalog
+    {
+        public ModelPricing? GetPricing(string provider, string model)
+        {
+            if (throws)
+                throw new InvalidOperationException("Pricing unavailable");
+
+            return new ModelPricing
+            {
+                Provider = provider,
+                Model = model,
+                InputPricePerMillionTokens = 2m,
+                OutputPricePerMillionTokens = 2m
+            };
+        }
     }
 
     private sealed class UsageAgent : IAgent
