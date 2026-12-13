@@ -229,6 +229,57 @@ public class RuntimeUsageTests
         Assert.Same(pricing, provider.GetRequiredService<IModelPricingProvider>());
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Pipeline_preserves_failed_agent_consumption(bool parallel, bool continueOnFailure)
+    {
+        var dispatcher = new RuntimeEventDispatcher();
+        var agentRuntime = new AccountingRuntime();
+        IPipelineExecutionStrategy strategy = parallel
+            ? new ParallelPipelineExecutionStrategy(agentRuntime)
+            : new SequentialPipelineExecutionStrategy(agentRuntime);
+        var result = await new PipelineRuntime(dispatcher).ExecuteAsync(
+            "accounting",
+            [
+                new UsageAgent("first", "first", "model-a", 1, 1),
+                new UsageAgent("failed", "failed", "model-a", 1, 1),
+                new UsageAgent("last", "last", "model-a", 1, 1)
+            ],
+            new PipelineContext { Input = "input", CurrentOutput = "input" },
+            strategy,
+            new PipelineExecutionPolicy { ContinueOnAgentFailure = continueOnFailure });
+
+        var expectedCount = continueOnFailure ? 3 : 2;
+        Assert.False(result.Success);
+        Assert.Equal(continueOnFailure ? ExecutionStatus.PartialSuccess : ExecutionStatus.Failed, result.Status);
+        Assert.Equal(expectedCount, result.Steps.Count);
+        Assert.Single(result.Errors);
+        Assert.Equal(expectedCount * 2L, result.TotalUsage.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.TotalCost);
+        Assert.Equal(expectedCount * 0.01m, cost.TotalCost);
+        Assert.False(cost.IsPartial);
+    }
+
+    private sealed class AccountingRuntime : IAgentExecutionRuntime
+    {
+        public Task<AgentExecutionResult> ExecuteAsync(
+            IAgent agent, PipelineContext context, AgentExecutionContext executionContext,
+            PipelineExecutionPolicy policy, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new AgentExecutionResult
+            {
+                Success = agent.Name != "failed",
+                Output = agent.Name,
+                Usage = new AIUsage { PromptTokens = 1, CompletionTokens = 1 },
+                Cost = new AICost { PromptCost = 0.01m },
+                Exception = agent.Name == "failed" ? new InvalidOperationException("failed") : null
+            });
+        }
+    }
+
     private sealed class TestPricingCatalog(bool throws) : IModelPricingCatalog
     {
         public ModelPricing? GetPricing(string provider, string model)
