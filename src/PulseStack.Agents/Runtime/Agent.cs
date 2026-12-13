@@ -1,4 +1,5 @@
 using PulseStack.Abstractions.Agents;
+using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Knowledge;
 using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Agents.Realization.Binding;
@@ -22,7 +23,8 @@ internal sealed class Agent :
     internal Agent(
         AgentComposition composition,
         AgentBinding binding,
-        KnowledgeExecutionOptions? knowledgeOptions = null)
+        KnowledgeExecutionOptions? knowledgeOptions = null,
+        ExecutionCostResolver? costResolver = null)
     {
         ArgumentNullException.ThrowIfNull(composition);
         ArgumentNullException.ThrowIfNull(binding);
@@ -46,7 +48,8 @@ internal sealed class Agent :
             this,
             new RuntimeEventDispatcher(),
             knowledge: composition.Knowledge,
-            knowledgeOptions: knowledgeOptions);
+            knowledgeOptions: knowledgeOptions,
+            costResolver: costResolver);
     }
 
     public Task<AgentResponse> RunAsync(
