@@ -36,6 +36,8 @@ internal sealed class AgentExecutionContext
         EventDispatcher = eventDispatcher ?? new RuntimeEventDispatcher();
     }
 
+    internal System.Collections.Concurrent.ConcurrentQueue<AgentExecutionResult> CompletedAgents { get; } = new();
+
     internal List<AIUsage?> ReportedUsage { get; } = new();
     internal List<AICost?> ReportedCosts { get; } = new();
 
