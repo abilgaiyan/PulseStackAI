@@ -15,6 +15,8 @@ internal sealed class PipelineExecutionState
     public IReadOnlyList<PipelineExecutionError> Errors { get; init; }
         = [];
 
+    public AICost? TotalCost { get; init; }
+
     public AIUsage TotalUsage { get; init; }
         = new();
 }
