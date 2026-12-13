@@ -26,6 +26,9 @@ internal static class CostAggregator
         {
             PromptCost = known.Sum(cost => cost.PromptCost),
             CompletionCost = known.Sum(cost => cost.CompletionCost),
+            ReportedTotalCost = known.Any(cost => cost.ReportedTotalCost.HasValue)
+                ? known.Sum(cost => cost.TotalCost)
+                : null,
             Currency = currency,
             IsPartial = snapshot.Any(cost => cost is null || cost.IsPartial)
         };
