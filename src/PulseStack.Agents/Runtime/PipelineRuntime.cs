@@ -93,10 +93,13 @@ internal sealed class PipelineRuntime
                 DateTimeOffset.UtcNow;
 
             var successfulAgents =
-                agents.Count - state.Errors.Count;
+                state.StoppedOnFailure
+                    ? state.Steps.Count(step => step.Success)
+                    : agents.Count - state.Errors.Count;
 
-            var status =
-                state.Errors.Count switch
+            var status = state.StoppedOnFailure
+                ? ExecutionStatus.Failed
+                : state.Errors.Count switch
                 {
                     0 => ExecutionStatus.Completed,
 
