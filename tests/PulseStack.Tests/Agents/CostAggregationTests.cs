@@ -66,13 +66,33 @@ public sealed class CostAggregationTests
     [Fact]
     public void Incompatible_currencies_are_not_combined()
     {
-        Assert.Null(CostAggregator.Aggregate([
+        var conflict = Assert.IsType<AICost>(CostAggregator.Aggregate([
             new AICost { Currency = "USD", PromptCost = 1m },
             new AICost { Currency = "EUR", PromptCost = 1m }
         ]));
-        Assert.Null(CostAggregator.Aggregate([
+        Assert.True(conflict.HasCurrencyConflict);
+        Assert.Null(conflict.MonetaryTotal);
+        Assert.Throws<InvalidOperationException>(() => { _ = conflict.TotalCost; });
+        var invalid = Assert.IsType<AICost>(CostAggregator.Aggregate([
             new AICost { Currency = "" }
         ]));
+        Assert.True(invalid.HasCurrencyConflict);
+        Assert.Null(invalid.MonetaryTotal);
+    }
+
+    [Fact]
+    public void Nested_currency_conflict_cannot_become_a_partial_single_currency_total()
+    {
+        var child = CostAggregator.Aggregate([
+            new AICost { Currency = "USD", PromptCost = 1m },
+            new AICost { Currency = "EUR", PromptCost = 2m }
+        ]);
+        var parent = Assert.IsType<AICost>(CostAggregator.Aggregate([
+            child, null, new AICost { Currency = "USD", PromptCost = 3m }
+        ]));
+        Assert.True(parent.HasCurrencyConflict);
+        Assert.Null(parent.MonetaryTotal);
+        Assert.True(parent.IsPartial);
     }
 
     [Fact]
