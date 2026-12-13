@@ -184,13 +184,14 @@ public class RuntimeUsageTests
     [InlineData("configured")]
     [InlineData("unconfigured")]
     [InlineData("throwing")]
+    [InlineData("pricing-cancelled")]
     [InlineData("mixed")]
     public async Task Pipeline_costing_respects_configuration(string scenario)
     {
         var services = new ServiceCollection();
         services.AddPulseStackAgents();
         if (scenario != "unconfigured")
-            services.AddSingleton<IModelPricingCatalog>(new TestPricingCatalog(scenario == "throwing"));
+            services.AddSingleton<IModelPricingCatalog>(new TestPricingCatalog(scenario));
 
         using var provider = services.BuildServiceProvider();
         var runtime = provider.GetRequiredService<PipelineRuntime>();
@@ -280,11 +281,14 @@ public class RuntimeUsageTests
         }
     }
 
-    private sealed class TestPricingCatalog(bool throws) : IModelPricingCatalog
+    private sealed class TestPricingCatalog(string scenario) : IModelPricingCatalog
     {
         public ModelPricing? GetPricing(string provider, string model)
         {
-            if (throws)
+            if (scenario == "pricing-cancelled")
+                throw new OperationCanceledException("Pricing lookup cancelled");
+
+            if (scenario == "throwing")
                 throw new InvalidOperationException("Pricing unavailable");
 
             return new ModelPricing
