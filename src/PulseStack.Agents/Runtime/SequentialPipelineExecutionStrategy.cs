@@ -33,6 +33,7 @@ internal sealed class SequentialPipelineExecutionStrategy
         var usages =
             new List<AIUsage?>();
         var costs = new List<AICost?>();
+        var stoppedOnFailure = false;
 
         foreach (var agent in agents)
         {
@@ -95,7 +96,8 @@ internal sealed class SequentialPipelineExecutionStrategy
 
             if (!policy.ContinueOnAgentFailure)
             {
-                throw exception;
+                stoppedOnFailure = true;
+                break;
             }
         }
 
@@ -111,6 +113,7 @@ internal sealed class SequentialPipelineExecutionStrategy
             Errors =
                 errors,
 
+            StoppedOnFailure = stoppedOnFailure,
             TotalCost = CostAggregator.Aggregate(costs),
 
             TotalUsage =
