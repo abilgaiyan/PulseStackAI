@@ -1,11 +1,9 @@
 using Microsoft.Extensions.AI;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Pipeline;
-using PulseStack.Abstractions.Runtime.Costing;
 using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Agents.Runtime.Diagnostics.Events;
-using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Agents.Runtime.Tools;
 
 namespace PulseStack.Agents.Runtime;
@@ -14,16 +12,9 @@ internal sealed class PipelineRuntime
 {
     private readonly IRuntimeEventDispatcher _eventDispatcher;
 
-    private readonly ExecutionCostResolver _costResolver;
-
     public PipelineRuntime(
-        IRuntimeEventDispatcher eventDispatcher,
-        IModelPricingProvider? pricingProvider = null,
-        ICostCalculator? costCalculator = null)
+        IRuntimeEventDispatcher eventDispatcher)
     {
-        _costResolver = new ExecutionCostResolver(
-            pricingProvider ?? new UnconfiguredModelPricingProvider(),
-            costCalculator ?? new CostCalculator());
         _eventDispatcher =
             eventDispatcher
             ?? throw new ArgumentNullException(
@@ -115,7 +106,7 @@ internal sealed class PipelineRuntime
                     _ => ExecutionStatus.Failed
                 };
 
-            var cost = _costResolver.Resolve(state.TotalUsage);
+            var cost = state.TotalCost;
 
             var result =
                 new PipelineExecutionResult
