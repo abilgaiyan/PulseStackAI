@@ -27,6 +27,7 @@ public static class AgentServiceCollectionExtensions
         services.TryAddSingleton<KnowledgeExecutionOptions>();
 
         services.TryAddSingleton<ICostCalculator, CostCalculator>();
+        services.TryAddSingleton<ExecutionCostResolver>();
         services.TryAddSingleton<IModelPricingProvider>(sp =>
             sp.GetService<IModelPricingCatalog>() is { } catalog
                 ? new ModelPricingCatalogProvider(catalog)
@@ -36,7 +37,8 @@ public static class AgentServiceCollectionExtensions
                                  RuntimeEventDispatcher>();
 
         services.TryAddSingleton<AgentRuntime>(sp =>
-            new AgentRuntime(sp.GetRequiredService<IRuntimeEventDispatcher>()));
+            new AgentRuntime(sp.GetRequiredService<IRuntimeEventDispatcher>(),
+                sp.GetRequiredService<ExecutionCostResolver>()));
 
         services.TryAddSingleton<IAgentRuntime>(sp =>
             sp.GetRequiredService<AgentRuntime>());
