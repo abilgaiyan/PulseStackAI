@@ -37,6 +37,7 @@ internal sealed class AgentExecutionContext
     }
 
     internal List<AIUsage?> ReportedUsage { get; } = new();
+    internal List<AICost?> ReportedCosts { get; } = new();
 
     public IAgent? Agent { get; }
 
