@@ -1,4 +1,8 @@
 using FluentAssertions;
+using PulseStack.Agents.Pipelines;
+using PulseStack.Agents.Runtime.Observability;
+using PulseStack.Abstractions.Agents.Routing;
+using PulseStack.Abstractions.Workflows.Conditions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using PulseStack.Abstractions.Runtime.Costing;
@@ -263,6 +267,57 @@ public class RuntimeUsageTests
         Assert.False(cost.IsPartial);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Conditional_pipeline_accounts_only_for_selected_branch(bool condition)
+    {
+        var pipeline = new ConditionalPipeline("conditional", new FixedCondition(condition), new SilentObserver())
+            .AddTrueAgent(new UsageAgent("true", "true", "model-a", 1, 1, 0.01m))
+            .AddFalseAgent(new UsageAgent("false", "false", "model-b", 2, 2, 0.02m));
+        var result = await pipeline.RunDetailedAsync("input");
+        Assert.True(result.Success);
+        Assert.Equal(condition ? "true" : "false", Assert.Single(result.Steps).AgentName);
+        Assert.Equal(condition ? 2L : 4L, result.TotalUsage.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.TotalCost);
+        Assert.Equal(condition ? 0.01m : 0.02m, cost.TotalCost);
+        Assert.False(cost.IsPartial);
+    }
+
+    [Fact]
+    public async Task Router_pipeline_accounts_only_for_selected_agent()
+    {
+        var pipeline = new RouterPipeline("router", new LastAgentSelector(), new SilentObserver())
+            .Add(new UsageAgent("first", "first", "model-a", 1, 1, 0.01m))
+            .Add(new UsageAgent("last", "last", "model-b", 2, 2, 0.02m));
+        var result = await pipeline.RunDetailedAsync("input");
+        Assert.True(result.Success);
+        Assert.Equal("last", Assert.Single(result.Steps).AgentName);
+        Assert.Equal(4L, result.TotalUsage.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.TotalCost);
+        Assert.Equal(0.02m, cost.TotalCost);
+        Assert.False(cost.IsPartial);
+    }
+
+    private sealed class FixedCondition(bool value) : ICondition
+    {
+        public string Name => "fixed";
+        public ValueTask<bool> EvaluateAsync(PipelineContext context, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(value);
+    }
+
+    private sealed class LastAgentSelector : IAgentSelector
+    {
+        public ValueTask<IAgent> SelectAsync(PipelineContext context, IReadOnlyCollection<IAgent> agents,
+            CancellationToken cancellationToken = default) => ValueTask.FromResult(agents.Last());
+    }
+
+    private sealed class SilentObserver : IRuntimeObserver
+    {
+        public Task OnEventAsync(IRuntimeEvent runtimeEvent, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
     private sealed class AccountingRuntime : IAgentExecutionRuntime
     {
         public Task<AgentExecutionResult> ExecuteAsync(
@@ -307,19 +362,22 @@ public class RuntimeUsageTests
         private readonly string _model;
         private readonly long _promptTokens;
         private readonly long _completionTokens;
+        private readonly decimal? _cost;
 
         public UsageAgent(
             string name,
             string response,
             string model,
             long promptTokens,
-            long completionTokens)
+            long completionTokens,
+            decimal? cost = null)
         {
             Name = name;
             _response = response;
             _model = model;
             _promptTokens = promptTokens;
             _completionTokens = completionTokens;
+            _cost = cost;
         }
 
         public string Name { get; }
@@ -336,6 +394,7 @@ public class RuntimeUsageTests
                     Text = _response,
 
                     Model = _model,
+                    Cost = _cost is decimal amount ? new AICost { ReportedTotalCost = amount, Source = AICostSource.ProviderReported } : null,
 
                     Usage = new AIUsage
                     {
