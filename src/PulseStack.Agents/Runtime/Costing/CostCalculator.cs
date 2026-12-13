@@ -17,6 +17,7 @@ public sealed class CostCalculator
 
         return new AICost
         {
+            Source = AICostSource.Estimated,
             IsPartial = usage.IsPartial,
 
             PromptCost =
