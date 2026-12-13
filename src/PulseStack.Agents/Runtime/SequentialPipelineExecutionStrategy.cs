@@ -48,6 +48,8 @@ internal sealed class SequentialPipelineExecutionStrategy
                     policy,
                     cancellationToken);
 
+            executionContext.CompletedAgents.Enqueue(result);
+
             context.Steps.Add(
                 new PipelineStepResult(
                     agent.Name,
