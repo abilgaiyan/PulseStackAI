@@ -206,10 +206,10 @@ public class RuntimeUsageTests
 
         Assert.True(result.Success);
         Assert.Equal(17L, result.TotalUsage.TotalTokens);
-        if (scenario == "configured")
+        if (scenario is "configured" or "mixed")
         {
             Assert.NotNull(result.TotalCost);
-            Assert.Equal(0.000034m, result.TotalCost.TotalCost);
+            Assert.Equal(scenario == "mixed" ? 0.000044m : 0.000034m, result.TotalCost.TotalCost);
             Assert.False(result.TotalCost.IsPartial);
         }
         else
@@ -240,8 +240,8 @@ public class RuntimeUsageTests
             {
                 Provider = provider,
                 Model = model,
-                InputPricePerMillionTokens = 2m,
-                OutputPricePerMillionTokens = 2m
+                InputPricePerMillionTokens = model == "model-b" ? 4m : 2m,
+                OutputPricePerMillionTokens = model == "model-b" ? 4m : 2m
             };
         }
     }
