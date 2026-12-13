@@ -25,7 +25,7 @@ internal sealed class ExecutionCostResolver(
                 ? calculator.Calculate(usage, pricing)
                 : null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception)
         {
             // Optional estimates must not change the execution outcome.
             return null;
