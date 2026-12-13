@@ -76,6 +76,45 @@ public sealed class CostAggregationTests
     }
 
     [Fact]
+    public void Reported_total_takes_precedence_over_breakdown()
+    {
+        var cost = new AICost
+        {
+            PromptCost = 1m, CompletionCost = 2m,
+            ReportedTotalCost = 4m,
+            Source = AICostSource.ProviderReported
+        };
+        Assert.Equal(4m, cost.TotalCost);
+    }
+
+    [Fact]
+    public void Mixed_sources_preserve_effective_totals()
+    {
+        var result = CostAggregator.Aggregate([
+            new AICost { PromptCost = 2m, Source = AICostSource.Estimated },
+            new AICost { ReportedTotalCost = 5m, Source = AICostSource.ProviderReported }
+        ]);
+        Assert.NotNull(result);
+        Assert.Equal(7m, result.TotalCost);
+        Assert.Equal(AICostSource.Mixed, result.Source);
+        Assert.False(result.IsPartial);
+    }
+
+    [Fact]
+    public void Common_source_survives_partial_aggregation()
+    {
+        var result = CostAggregator.Aggregate([
+            new AICost { ReportedTotalCost = 0m, Source = AICostSource.ProviderReported },
+            new AICost { ReportedTotalCost = 2m, Source = AICostSource.ProviderReported },
+            null
+        ]);
+        Assert.NotNull(result);
+        Assert.Equal(2m, result.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, result.Source);
+        Assert.True(result.IsPartial);
+    }
+
+    [Fact]
     public void Calculator_preserves_partial_usage()
     {
         var result = new CostCalculator().Calculate(
@@ -83,6 +122,7 @@ public sealed class CostAggregationTests
             new ModelPricing { InputPricePerMillionTokens = 2m });
 
         Assert.Equal(0.002m, result.TotalCost);
+        Assert.Equal(AICostSource.Estimated, result.Source);
         Assert.True(result.IsPartial);
     }
 }
