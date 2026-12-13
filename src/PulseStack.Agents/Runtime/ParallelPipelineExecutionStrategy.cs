@@ -5,6 +5,7 @@ using PulseStack.Abstractions.Tools;
 using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Agents.Runtime.Usage;
+using PulseStack.Agents.Runtime.Costing;
 
 namespace PulseStack.Agents.Runtime;
 
@@ -53,6 +54,7 @@ internal sealed class ParallelPipelineExecutionStrategy
 
         var usages =
             new List<AIUsage?>();
+        var costs = new List<AICost?>();
 
         foreach (var result in results.OrderBy(r => r.Index))
         {
@@ -65,6 +67,9 @@ internal sealed class ParallelPipelineExecutionStrategy
             {
                 context.ToolResults.Add(toolResult);
             }
+
+            usages.Add(result.Usage);
+            costs.Add(result.Cost);
 
             if (result.Error is not null)
             {
@@ -93,7 +98,6 @@ internal sealed class ParallelPipelineExecutionStrategy
                     result.Agent.Name)] =
                         result.Output;
 
-            usages.Add(result.Usage);
         }
 
         var outputs = results
@@ -118,6 +122,8 @@ internal sealed class ParallelPipelineExecutionStrategy
 
             Errors =
                 errors,
+
+            TotalCost = CostAggregator.Aggregate(costs),
 
             TotalUsage =
                 new UsageAggregator()
@@ -178,6 +184,7 @@ internal sealed class ParallelPipelineExecutionStrategy
                 agent,
                 result.Output,
                 result.Usage,
+                result.Cost,
                 branch.PipelineContext.Steps
                     .Skip(baseStepCount)
                     .ToList(),
@@ -194,6 +201,8 @@ internal sealed class ParallelPipelineExecutionStrategy
         return BranchResult.Failure(
             index,
             agent,
+            result.Usage,
+            result.Cost,
             branch.PipelineContext.Steps
                 .Skip(baseStepCount)
                 .ToList(),
@@ -212,12 +221,14 @@ internal sealed class ParallelPipelineExecutionStrategy
         Exception? Error)
     {
         public AIUsage? Usage { get; init; }
+        public AICost? Cost { get; init; }
 
         public static BranchResult Success(
             int index,
             IAgent agent,
             string output,
             AIUsage? usage,
+            AICost? cost,
             IReadOnlyList<PipelineStepResult> steps,
             IReadOnlyList<ToolExecutionRecord> toolResults)
             => new(
@@ -228,12 +239,15 @@ internal sealed class ParallelPipelineExecutionStrategy
                 toolResults,
                 null)
             {
+                Cost = cost,
                 Usage = usage
             };
 
         public static BranchResult Failure(
             int index,
             IAgent agent,
+            AIUsage? usage,
+            AICost? cost,
             IReadOnlyList<PipelineStepResult> steps,
             IReadOnlyList<ToolExecutionRecord> toolResults,
             Exception error)
@@ -243,7 +257,11 @@ internal sealed class ParallelPipelineExecutionStrategy
                 string.Empty,
                 steps,
                 toolResults,
-                error);
+                error)
+            {
+                Usage = usage,
+                Cost = cost
+            };
     }
 }
 
