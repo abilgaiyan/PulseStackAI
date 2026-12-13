@@ -4,6 +4,7 @@ using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Agents.Runtime.Usage;
+using PulseStack.Agents.Runtime.Costing;
 
 namespace PulseStack.Agents.Runtime;
 
@@ -31,6 +32,7 @@ internal sealed class SequentialPipelineExecutionStrategy
 
         var usages =
             new List<AIUsage?>();
+        var costs = new List<AICost?>();
 
         foreach (var agent in agents)
         {
@@ -56,9 +58,11 @@ internal sealed class SequentialPipelineExecutionStrategy
                     result.CompletedAt,
                     result.RetryCount));
 
+            usages.Add(result.Usage);
+            costs.Add(result.Cost);
+
             if (result.Success)
             {
-                usages.Add(result.Usage);
 
                 continue;
             }
@@ -106,6 +110,8 @@ internal sealed class SequentialPipelineExecutionStrategy
 
             Errors =
                 errors,
+
+            TotalCost = CostAggregator.Aggregate(costs),
 
             TotalUsage =
                 new UsageAggregator()
