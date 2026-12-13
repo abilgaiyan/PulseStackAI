@@ -15,6 +15,8 @@ public sealed class AgentExecutionResult
 
     public AIUsage? Usage { get; init; }
 
+    public AICost? Cost { get; init; }
+
     public DateTimeOffset StartedAt { get; init; }
 
     public DateTimeOffset CompletedAt { get; init; }
