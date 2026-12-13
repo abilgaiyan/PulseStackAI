@@ -82,20 +82,7 @@ internal static class UsageAndCostScenario
                     pricing);
 
         Console.WriteLine();
-        Console.WriteLine(
-            "Estimated Cost");
-
-        Console.WriteLine(
-            "--------------");
-
-        Console.WriteLine(
-            $"Prompt Cost        : {cost.PromptCost:0.000000} {cost.Currency}");
-
-        Console.WriteLine(
-            $"Completion Cost    : {cost.CompletionCost:0.000000} {cost.Currency}");
-
-        Console.WriteLine(
-            $"Total Cost         : {cost.TotalCost:0.000000} {cost.Currency}");
+        ExecutionSummaryPrinter.PrintCost(cost);
 
         Console.WriteLine();
         Console.WriteLine(
