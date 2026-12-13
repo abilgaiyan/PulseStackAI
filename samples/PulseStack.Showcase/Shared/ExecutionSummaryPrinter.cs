@@ -1,4 +1,5 @@
 using PulseStack.Abstractions.Runtime.Pipeline;
+using PulseStack.Abstractions.Runtime.Usage;
 
 namespace PulseStack.Showcase.Shared;
 
@@ -126,6 +127,32 @@ internal static class ExecutionSummaryPrinter
 
         Console.WriteLine(
             result.FinalOutput);
+    }
+
+    internal static void PrintCost(AICost? cost)
+    {
+        Console.WriteLine("Execution Cost");
+        Console.WriteLine("--------------");
+
+        if (cost is null)
+        {
+            Console.WriteLine("Cost information not available.");
+            return;
+        }
+
+        if (cost.HasCurrencyConflict)
+        {
+            Console.WriteLine("Total Cost        : Unavailable (incompatible currencies)");
+            return;
+        }
+
+        if (cost.TotalCost is decimal amount)
+            Console.WriteLine($"Total Cost        : {amount:F6} {cost.Currency}");
+        else
+            Console.WriteLine("Total Cost        : Unavailable");
+
+        Console.WriteLine($"Source            : {cost.Source}");
+        Console.WriteLine($"Coverage          : {(cost.IsPartial ? "Partial" : "Complete")}");
     }
 
     private static string FormatUsageValue(
