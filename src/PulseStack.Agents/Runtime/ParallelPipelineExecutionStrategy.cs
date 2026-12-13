@@ -166,6 +166,8 @@ internal sealed class ParallelPipelineExecutionStrategy
                 policy,
                 cancellationToken);
 
+        executionContext.CompletedAgents.Enqueue(result);
+
         branch.PipelineContext.Steps.Add(
             new PipelineStepResult(
                 agent.Name,
