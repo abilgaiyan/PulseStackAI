@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Knowledge;
+using PulseStack.Abstractions.Runtime.Costing;
+using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Runtime.Application;
 using PulseStack.Abstractions.Runtime.Invocation.Application;
 using PulseStack.Abstractions.Runtime.Realization.Application;
@@ -23,6 +25,12 @@ public static class AgentServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton<KnowledgeExecutionOptions>();
+
+        services.TryAddSingleton<ICostCalculator, CostCalculator>();
+        services.TryAddSingleton<IModelPricingProvider>(sp =>
+            sp.GetService<IModelPricingCatalog>() is { } catalog
+                ? new ModelPricingCatalogProvider(catalog)
+                : new UnconfiguredModelPricingProvider());
 
         services.TryAddSingleton<IRuntimeEventDispatcher,
                                  RuntimeEventDispatcher>();
