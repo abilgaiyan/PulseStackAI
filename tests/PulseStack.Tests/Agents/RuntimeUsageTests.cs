@@ -318,6 +318,57 @@ public class RuntimeUsageTests
             => Task.CompletedTask;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Interrupted_pipeline_retains_completed_consumption(bool parallel)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var runtime = new InterruptingRuntime(cancellation);
+        IPipelineExecutionStrategy strategy = parallel
+            ? new ParallelPipelineExecutionStrategy(runtime)
+            : new SequentialPipelineExecutionStrategy(runtime);
+        var result = await new PipelineRuntime(new RuntimeEventDispatcher()).ExecuteAsync(
+            "interrupted",
+            [
+                new UsageAgent("first", "first", "model-a", 1, 1),
+                new UsageAgent("interrupt", "interrupt", "model-a", 1, 1)
+            ],
+            new PipelineContext { Input = "input", CurrentOutput = "input" },
+            strategy,
+            cancellationToken: cancellation.Token);
+
+        Assert.False(result.Success);
+        Assert.Equal(ExecutionStatus.Cancelled, result.Status);
+        Assert.Equal(2L, result.TotalUsage.TotalTokens);
+        Assert.True(result.TotalUsage.IsPartial);
+        var cost = Assert.IsType<AICost>(result.TotalCost);
+        Assert.Equal(0.01m, cost.TotalCost);
+        Assert.True(cost.IsPartial);
+    }
+
+    private sealed class InterruptingRuntime(CancellationTokenSource cancellation) : IAgentExecutionRuntime
+    {
+        public Task<AgentExecutionResult> ExecuteAsync(
+            IAgent agent, PipelineContext context, AgentExecutionContext executionContext,
+            PipelineExecutionPolicy policy, CancellationToken cancellationToken = default)
+        {
+            if (agent.Name == "interrupt")
+            {
+                cancellation.Cancel();
+                return Task.FromCanceled<AgentExecutionResult>(cancellationToken);
+            }
+
+            return Task.FromResult(new AgentExecutionResult
+            {
+                Success = true,
+                Output = agent.Name,
+                Usage = new AIUsage { PromptTokens = 1, CompletionTokens = 1 },
+                Cost = new AICost { PromptCost = 0.01m }
+            });
+        }
+    }
+
     private sealed class AccountingRuntime : IAgentExecutionRuntime
     {
         public Task<AgentExecutionResult> ExecuteAsync(
