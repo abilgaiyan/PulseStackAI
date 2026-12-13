@@ -1,4 +1,6 @@
 using Microsoft.Extensions.AI;
+using PulseStack.Agents.Runtime.Costing;
+using PulseStack.Agents.Runtime.Usage;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Agents.Runtime.Context;
@@ -205,6 +207,12 @@ internal sealed class PipelineRuntime
                     }
                 ],
 
+                TotalUsage = new UsageAggregator().Aggregate(
+                    executionContext.CompletedAgents.Select(agent => agent.Usage).Append(null)),
+
+                TotalCost = CostAggregator.Aggregate(
+                    executionContext.CompletedAgents.Select(agent => agent.Cost).Append(null)),
+
                 ToolSummary =
                     new ToolExecutionAggregator()
                         .Aggregate(context.ToolResults),
@@ -251,6 +259,12 @@ internal sealed class PipelineRuntime
                         Exception = ex
                     }
                 ],
+
+                TotalUsage = new UsageAggregator().Aggregate(
+                    executionContext.CompletedAgents.Select(agent => agent.Usage).Append(null)),
+
+                TotalCost = CostAggregator.Aggregate(
+                    executionContext.CompletedAgents.Select(agent => agent.Cost).Append(null)),
 
                 ToolSummary =
                     new ToolExecutionAggregator()
