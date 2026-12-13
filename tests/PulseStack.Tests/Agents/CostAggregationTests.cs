@@ -72,12 +72,26 @@ public sealed class CostAggregationTests
         ]));
         Assert.True(conflict.HasCurrencyConflict);
         Assert.Null(conflict.MonetaryTotal);
-        Assert.Throws<InvalidOperationException>(() => { _ = conflict.TotalCost; });
+        Assert.Null(conflict.TotalCost);
         var invalid = Assert.IsType<AICost>(CostAggregator.Aggregate([
             new AICost { Currency = "" }
         ]));
         Assert.True(invalid.HasCurrencyConflict);
         Assert.Null(invalid.MonetaryTotal);
+    }
+
+    [Fact]
+    public void Currency_conflict_serializes_without_throwing()
+    {
+        var conflict = CostAggregator.Aggregate([
+            new AICost { Currency = "USD", PromptCost = 1m },
+            new AICost { Currency = "EUR", PromptCost = 2m }
+        ]);
+        using var document = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(conflict));
+        Assert.True(document.RootElement.GetProperty("HasCurrencyConflict").GetBoolean());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null,
+            document.RootElement.GetProperty("TotalCost").ValueKind);
     }
 
     [Fact]
