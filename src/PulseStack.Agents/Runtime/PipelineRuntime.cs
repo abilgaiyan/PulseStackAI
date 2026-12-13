@@ -5,7 +5,6 @@ using PulseStack.Abstractions.Runtime.Costing;
 using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Agents.Runtime.Diagnostics.Events;
-using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Agents.Runtime.Tools;
 
@@ -15,16 +14,16 @@ internal sealed class PipelineRuntime
 {
     private readonly IRuntimeEventDispatcher _eventDispatcher;
 
-    private readonly IModelPricingProvider _pricingProvider;
-    private readonly ICostCalculator _costCalculator;
+    private readonly ExecutionCostResolver _costResolver;
 
     public PipelineRuntime(
         IRuntimeEventDispatcher eventDispatcher,
         IModelPricingProvider? pricingProvider = null,
         ICostCalculator? costCalculator = null)
     {
-        _pricingProvider = pricingProvider ?? new UnconfiguredModelPricingProvider();
-        _costCalculator = costCalculator ?? new CostCalculator();
+        _costResolver = new ExecutionCostResolver(
+            pricingProvider ?? new UnconfiguredModelPricingProvider(),
+            costCalculator ?? new CostCalculator());
         _eventDispatcher =
             eventDispatcher
             ?? throw new ArgumentNullException(
@@ -116,7 +115,7 @@ internal sealed class PipelineRuntime
                     _ => ExecutionStatus.Failed
                 };
 
-            var cost = EstimateCost(state.TotalUsage);
+            var cost = _costResolver.Resolve(state.TotalUsage);
 
             var result =
                 new PipelineExecutionResult
@@ -272,27 +271,6 @@ internal sealed class PipelineRuntime
                 Duration =
                     completedAt - startedAt
             };
-        }
-    }
-
-    private AICost? EstimateCost(AIUsage usage)
-    {
-        if (string.IsNullOrWhiteSpace(usage.Provider) ||
-            string.IsNullOrWhiteSpace(usage.Model) ||
-            string.Equals(usage.Provider, "Multiple", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(usage.Model, "Multiple", StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        try
-        {
-            return _pricingProvider.TryGetPricing(usage.Provider, usage.Model, out var pricing)
-                ? _costCalculator.Calculate(usage, pricing)
-                : null;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // Optional pricing must not change the execution outcome.
-            return null;
         }
     }
 
