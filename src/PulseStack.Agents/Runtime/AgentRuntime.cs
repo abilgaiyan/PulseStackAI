@@ -1,4 +1,5 @@
 using System.Text;
+using PulseStack.Agents.Runtime.Costing;
 using Microsoft.Extensions.AI;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Chat;
@@ -19,6 +20,7 @@ namespace PulseStack.Agents.Runtime;
 
 public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 {
+    private readonly ExecutionCostResolver _costResolver = new(new UnconfiguredModelPricingProvider(), new CostCalculator());
     private const int MaxToolIterations = 3;
     private readonly IReadOnlyCollection<IKnowledgeSource> _knowledge = [];
     private readonly int _knowledgeLimit = 64 * 1024;
@@ -36,8 +38,10 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
     private readonly UsageExtractorRegistry _usageExtractors;
 
     internal AgentRuntime(
-        IRuntimeEventDispatcher eventDispatcher)
+        IRuntimeEventDispatcher eventDispatcher,
+        ExecutionCostResolver? costResolver = null)
     {
+        _costResolver = costResolver ?? _costResolver;
         _eventDispatcher = eventDispatcher ?? throw new ArgumentNullException(nameof(eventDispatcher));
         _usageExtractors = UsageExtractorRegistry.CreateDefault();
     }
@@ -76,8 +80,10 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         IRuntimeEventDispatcher eventDispatcher,
         UsageExtractorRegistry? usageExtractors = null,
         IReadOnlyCollection<IKnowledgeSource>? knowledge = null,
-        KnowledgeExecutionOptions? knowledgeOptions = null)
+        KnowledgeExecutionOptions? knowledgeOptions = null,
+        ExecutionCostResolver? costResolver = null)
     {
+        _costResolver = costResolver ?? _costResolver;
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _knowledge = knowledge?.ToArray() ?? [];
         _knowledgeLimit = KnowledgeContribution.SnapshotLimit(knowledgeOptions);
@@ -130,8 +136,10 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         IRuntimeEventDispatcher eventDispatcher,
         UsageExtractorRegistry? usageExtractors = null,
         IReadOnlyCollection<IKnowledgeSource>? knowledge = null,
-        KnowledgeExecutionOptions? knowledgeOptions = null)
+        KnowledgeExecutionOptions? knowledgeOptions = null,
+        ExecutionCostResolver? costResolver = null)
     {
+        _costResolver = costResolver ?? _costResolver;
         _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
         _model = string.IsNullOrWhiteSpace(model)
             ? throw new ArgumentException("Model is required.", nameof(model))
@@ -292,6 +300,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                 SnapshotPipelineMetadata(context.Items)));
 
         var attemptUsages = new List<AIUsage?>();
+        var attemptCosts = new List<AICost?>();
         var model = "";
 
         while (true)
@@ -320,6 +329,9 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     ?? AgentRuntimeMetadata.ResolveModel(agent);
 
                 attemptUsages.Add(response.Usage);
+                attemptCosts.Add(attemptContext.ReportedCosts.Count > 0
+                    ? response.Cost
+                    : _costResolver.Resolve(response.Usage, response.Cost));
                 responseAccounted = true;
 
                 var completedAt =
@@ -344,6 +356,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     Model = model,
                     RetryCount = retryCount,
                     Usage = AggregateReportedUsage(attemptUsages),
+                    Cost = CostAggregator.Aggregate(attemptCosts),
                     StartedAt = startedAt,
                     CompletedAt = completedAt
                 };
@@ -373,6 +386,8 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                 if (!responseAccounted)
                 {
                     attemptUsages.AddRange(attemptContext.ReportedUsage);
+                    attemptCosts.AddRange(attemptContext.ReportedCosts);
+                    attemptCosts.Add(null);
                     attemptUsages.Add(null);
                 }
                 if (retryCount < policy.MaxRetries)
@@ -413,6 +428,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                     RetryCount = retryCount,
                     Exception = ex,
                     Usage = AggregateReportedUsage(attemptUsages),
+                    Cost = CostAggregator.Aggregate(attemptCosts),
                     StartedAt = startedAt,
                     CompletedAt = completedAt
                 };
@@ -449,7 +465,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         var response =
             await ExecuteToolLoopAsync(
                 agentExecutionContext,
-                options, executionContext.ReportedUsage);
+                options, executionContext.ReportedUsage, executionContext.ReportedCosts);
 
         return response;
     }
@@ -587,7 +603,8 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
     private async Task<AgentResponse> ExecuteToolLoopAsync(
         AgentExecutionContext executionContext,
         ChatOptions options,
-        List<AIUsage?>? reportedUsage = null)
+        List<AIUsage?>? reportedUsage = null,
+        List<AICost?>? reportedCosts = null)
     {
         if (_toolExecutionLoop is null)
         {
@@ -597,6 +614,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
         var client = ResolveClient();
         var usages = reportedUsage ?? new List<AIUsage?>();
+        var costs = reportedCosts ?? new List<AICost?>();
         for (int i = 0; i < MaxToolIterations; i++)
         {
             executionContext.CancellationToken.ThrowIfCancellationRequested();
@@ -608,6 +626,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
             var agentResponse = ToAgentResponse(response);
             usages.Add(agentResponse.Usage);
+            costs.Add(_costResolver.Resolve(agentResponse.Usage, agentResponse.Cost));
             var text = response.Text ?? string.Empty;
 
             var toolExecution = await _toolExecutionLoop.ExecuteAsync(
@@ -620,7 +639,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
                 PersistAssistantMessage(text);
 
-                return WithCumulativeUsage(agentResponse, usages);
+                return WithCumulativeUsage(agentResponse, usages, costs);
             }
 
             var assistantMessage = new ChatMessage(
@@ -656,16 +675,18 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
         var fallbackResponse = ToAgentResponse(fallback);
         usages.Add(fallbackResponse.Usage);
+        costs.Add(_costResolver.Resolve(fallbackResponse.Usage, fallbackResponse.Cost));
         executionContext.PipelineContext.CurrentOutput = fallback.Text ?? string.Empty;
 
         PersistAssistantMessage(fallback.Text ?? string.Empty);
-        return WithCumulativeUsage(fallbackResponse, usages);
+        return WithCumulativeUsage(fallbackResponse, usages, costs);
     }
 
-    private static AgentResponse WithCumulativeUsage(AgentResponse response, List<AIUsage?> usages)
+    private static AgentResponse WithCumulativeUsage(AgentResponse response, List<AIUsage?> usages, List<AICost?> costs)
         => response with
         {
-            Usage = AggregateReportedUsage(usages)
+            Usage = AggregateReportedUsage(usages),
+            Cost = CostAggregator.Aggregate(costs)
         };
 
     private static AIUsage? AggregateReportedUsage(List<AIUsage?> usages)
