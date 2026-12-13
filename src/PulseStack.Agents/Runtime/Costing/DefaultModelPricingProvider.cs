@@ -2,26 +2,26 @@ using PulseStack.Abstractions.Runtime.Costing;
 using PulseStack.Abstractions.Runtime.Usage;
 
 namespace PulseStack.Agents.Runtime.Costing;
-internal sealed class DefaultModelPricingProvider
-    : IModelPricingProvider
+
+internal sealed class DefaultModelPricingProvider : IModelPricingProvider
 {
-    private readonly Dictionary<string, ModelPricing> _pricing =
-        new(StringComparer.OrdinalIgnoreCase)
+    public bool TryGetPricing(string provider, string model, out ModelPricing pricing)
+    {
+        // Legacy demonstration rate, not a live provider price.
+        if (string.Equals(provider, "OpenRouter", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(model, "openai/gpt-4o-mini", StringComparison.OrdinalIgnoreCase))
         {
-            ["openai/gpt-4o-mini"] =
-                new ModelPricing
-                {
-                    InputPricePerMillionTokens = 0.15m,
-                    OutputPricePerMillionTokens = 0.60m
-                }
-        };
-        public bool TryGetPricing(
-            string provider,
-            string model,
-            out ModelPricing pricing)
-        {
-            return _pricing.TryGetValue(
-                model,
-                out pricing!);
+            pricing = new ModelPricing
+            {
+                Provider = "OpenRouter",
+                Model = "openai/gpt-4o-mini",
+                InputPricePerMillionTokens = 0.15m,
+                OutputPricePerMillionTokens = 0.60m
+            };
+            return true;
         }
+
+        pricing = null!;
+        return false;
+    }
 }
