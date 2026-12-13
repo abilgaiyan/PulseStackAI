@@ -9,8 +9,11 @@ public sealed class AICost
 
     public decimal CompletionCost { get; init; }
 
+    /// <summary>Provider-reported total, when available independently of the token cost breakdown.</summary>
+    public decimal? ReportedTotalCost { get; init; }
+
     public decimal TotalCost =>
-        PromptCost + CompletionCost;
+        ReportedTotalCost ?? (PromptCost + CompletionCost);
 
     public string Currency { get; init; }
         = "USD";
