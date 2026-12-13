@@ -1,4 +1,6 @@
 using Microsoft.Extensions.AI;
+using PulseStack.Abstractions.Runtime.Costing;
+using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Abstractions.Runtime.Pipeline;
@@ -35,13 +37,16 @@ public sealed class ProviderUsageAccountingTests
         var tools = new ToolRegistry();
         tools.Register(new CalculatorTool());
         var runtime = new AgentRuntime(client,
-            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools);
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools,
+            null, null, null, new RuntimeEventDispatcher(),
+            costResolver: new ExecutionCostResolver(new TestPricingProvider(), new CostCalculator()));
         var result = await runtime.RunAsync(new PipelineContext { Input = "calculate", CurrentOutput = "calculate" });
         Assert.Equal("25", result.Text);
         Assert.Equal(2, client.Calls);
         var usage = Assert.IsType<AIUsage>(result.Usage);
         Assert.Equal(missingIntermediateUsage ? 7L : 14L, usage.TotalTokens);
         Assert.Equal(missingIntermediateUsage, usage.IsPartial);
+        AssertCost(result.Cost, missingIntermediateUsage ? 7L : 14L, missingIntermediateUsage);
     }
 
     [Fact]
@@ -51,13 +56,16 @@ public sealed class ProviderUsageAccountingTests
         var tools = new ToolRegistry();
         tools.Register(new CalculatorTool());
         var runtime = new AgentRuntime(client,
-            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools);
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools,
+            null, null, null, new RuntimeEventDispatcher(),
+            costResolver: new ExecutionCostResolver(new TestPricingProvider(), new CostCalculator()));
         var result = await runtime.RunAsync(new PipelineContext { Input = "calculate", CurrentOutput = "calculate" });
         Assert.Equal("25", result.Text);
         Assert.Equal(4, client.Calls);
         var usage = Assert.IsType<AIUsage>(result.Usage);
         Assert.Equal(28L, usage.TotalTokens);
         Assert.False(usage.IsPartial);
+        AssertCost(result.Cost, 28L, false);
     }
 
     [Theory]
@@ -70,7 +78,9 @@ public sealed class ProviderUsageAccountingTests
         var tools = new ToolRegistry();
         tools.Register(new CalculatorTool());
         var runtime = new AgentRuntime(client,
-            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools);
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools,
+            null, null, null, new RuntimeEventDispatcher(),
+            costResolver: new ExecutionCostResolver(new TestPricingProvider(), new CostCalculator()));
         var agent = new RuntimeAgent(runtime);
         var context = new PipelineContext { Input = "calculate", CurrentOutput = "calculate" };
         var execution = new AgentExecutionContext(context, [], CancellationToken.None, agent);
@@ -81,6 +91,7 @@ public sealed class ProviderUsageAccountingTests
         var usage = Assert.IsType<AIUsage>(result.Usage);
         Assert.Equal(tokens, usage.TotalTokens);
         Assert.True(usage.IsPartial);
+        AssertCost(result.Cost, tokens, true);
         if (!success)
             Assert.Same(failure, result.Exception);
         Assert.Equal(2 + retries, client.Calls);
@@ -134,6 +145,10 @@ public sealed class ProviderUsageAccountingTests
         var second = execution.CreateAttempt(context, agent, CancellationToken.None);
         var branch = execution.CreateBranch();
         first.ReportedUsage.Add(new AIUsage { PromptTokens = 5 });
+        first.ReportedCosts.Add(new AICost { PromptCost = 1m });
+        Assert.Empty(second.ReportedCosts);
+        Assert.Empty(branch.ReportedCosts);
+        Assert.Empty(execution.ReportedCosts);
         Assert.Empty(second.ReportedUsage);
         Assert.Empty(branch.ReportedUsage);
         Assert.Empty(execution.ReportedUsage);
@@ -149,7 +164,9 @@ public sealed class ProviderUsageAccountingTests
         var tools = new ToolRegistry();
         tools.Register(new CalculatorTool());
         var runtime = new AgentRuntime(client,
-            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools);
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools,
+            null, null, null, new RuntimeEventDispatcher(),
+            costResolver: new ExecutionCostResolver(new TestPricingProvider(), new CostCalculator()));
         var agent = new RuntimeAgent(runtime);
         var failure = new InvalidOperationException("completion dispatch failed");
         var context = new PipelineContext { Input = "calculate", CurrentOutput = "calculate" };
@@ -162,9 +179,31 @@ public sealed class ProviderUsageAccountingTests
         var usage = Assert.IsType<AIUsage>(result.Usage);
         Assert.Equal(tokens, usage.TotalTokens);
         Assert.False(usage.IsPartial);
+        AssertCost(result.Cost, tokens, false);
         Assert.Equal(2 + retries, client.Calls);
         if (!success)
             Assert.Same(failure, result.Exception);
+    }
+
+    private static void AssertCost(AICost? value, long tokens, bool partial)
+    {
+        var cost = Assert.IsType<AICost>(value);
+        Assert.Equal(tokens / 1000000m, cost.TotalCost);
+        Assert.Equal(AICostSource.Estimated, cost.Source);
+        Assert.Equal(partial, cost.IsPartial);
+    }
+
+    private sealed class TestPricingProvider : IModelPricingProvider
+    {
+        public bool TryGetPricing(string provider, string model, out ModelPricing pricing)
+        {
+            pricing = new ModelPricing
+            {
+                Provider = provider, Model = model,
+                InputPricePerMillionTokens = 1m, OutputPricePerMillionTokens = 1m
+            };
+            return true;
+        }
     }
 
     private sealed class FailFirstCompletionDispatcher(Exception failure) : IRuntimeEventDispatcher
@@ -206,6 +245,7 @@ public sealed class ProviderUsageAccountingTests
                 throw failure;
             var response = new ChatResponse(new ChatMessage(ChatRole.Assistant,
                 Calls <= toolResponses ? "{\"tool\":\"calculator\",\"input\":\"5 * 5\"}" : "25"));
+            response.ModelId = "openai/test-model";
             if (Calls != 1 || !missingIntermediateUsage)
                 response.Usage = new UsageDetails { InputTokenCount = 5, OutputTokenCount = 2 };
             return Task.FromResult(response);
