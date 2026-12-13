@@ -14,10 +14,19 @@ internal static class CostAggregator
             return null;
 
         var currency = known[0].Currency;
-        if (string.IsNullOrWhiteSpace(currency) ||
+        if (known.Any(cost => cost.HasCurrencyConflict) ||
+            string.IsNullOrWhiteSpace(currency) ||
             known.Any(cost => !string.Equals(
                 currency, cost.Currency, StringComparison.OrdinalIgnoreCase)))
-            return null;
+            return new AICost
+            {
+                HasCurrencyConflict = true,
+                Currency = string.Empty,
+                IsPartial = true,
+                Source = known.All(cost => cost.Source == known[0].Source)
+                    ? known[0].Source
+                    : AICostSource.Mixed
+            };
 
         if (snapshot.Count == 1)
             return known[0];
