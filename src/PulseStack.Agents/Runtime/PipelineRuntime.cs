@@ -1,6 +1,7 @@
 using Microsoft.Extensions.AI;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Pipeline;
+using PulseStack.Abstractions.Runtime.Costing;
 using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Agents.Runtime.Diagnostics.Events;
@@ -14,9 +15,16 @@ internal sealed class PipelineRuntime
 {
     private readonly IRuntimeEventDispatcher _eventDispatcher;
 
+    private readonly IModelPricingProvider _pricingProvider;
+    private readonly ICostCalculator _costCalculator;
+
     public PipelineRuntime(
-        IRuntimeEventDispatcher eventDispatcher)
+        IRuntimeEventDispatcher eventDispatcher,
+        IModelPricingProvider? pricingProvider = null,
+        ICostCalculator? costCalculator = null)
     {
+        _pricingProvider = pricingProvider ?? new UnconfiguredModelPricingProvider();
+        _costCalculator = costCalculator ?? new CostCalculator();
         _eventDispatcher =
             eventDispatcher
             ?? throw new ArgumentNullException(
@@ -108,22 +116,7 @@ internal sealed class PipelineRuntime
                     _ => ExecutionStatus.Failed
                 };
 
-            var pricingProvider =
-                new DefaultModelPricingProvider();
-
-            AICost? cost = null;
-
-            if (pricingProvider.TryGetPricing(
-                    state.TotalUsage.Provider,
-                    state.TotalUsage.Model,
-                    out var pricing))
-            {
-                cost =
-                    new CostCalculator()
-                        .Calculate(
-                            state.TotalUsage,
-                            pricing);
-            }                
+            var cost = EstimateCost(state.TotalUsage);
 
             var result =
                 new PipelineExecutionResult
@@ -279,6 +272,27 @@ internal sealed class PipelineRuntime
                 Duration =
                     completedAt - startedAt
             };
+        }
+    }
+
+    private AICost? EstimateCost(AIUsage usage)
+    {
+        if (string.IsNullOrWhiteSpace(usage.Provider) ||
+            string.IsNullOrWhiteSpace(usage.Model) ||
+            string.Equals(usage.Provider, "Multiple", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(usage.Model, "Multiple", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        try
+        {
+            return _pricingProvider.TryGetPricing(usage.Provider, usage.Model, out var pricing)
+                ? _costCalculator.Calculate(usage, pricing)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Optional pricing must not change the execution outcome.
+            return null;
         }
     }
 
