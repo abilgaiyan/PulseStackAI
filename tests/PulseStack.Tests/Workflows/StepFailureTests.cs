@@ -255,6 +255,44 @@ public sealed class StepFailureTests
             elapsed <= result.Duration!.Value);
     }
 
+    [Theory]
+    [InlineData("empty-loop")]
+    [InlineData("unmatched-switch")]
+    [InlineData("empty-workflow")]
+    [InlineData("nested-skipped")]
+    [InlineData("default-switch")]
+    public async Task Workflow_accounts_for_only_executed_children(string scenario)
+    {
+        var child = new RunStep(new FakeAgent("child", "output"));
+        var run = new RunStepExecutor(new StubRuntime(true));
+        var resolver = new StepExecutorResolver([run]);
+        var conditional = new ConditionalStepExecutor(resolver);
+        var innerRuntime = new WorkflowRuntime([run, conditional], new RuntimeEventDispatcher());
+        IWorkflowStep selected = scenario switch
+        {
+            "empty-loop" => new LoopStep("empty", _ => Array.Empty<object>(), child),
+            "unmatched-switch" => new SwitchStep("switch", _ => "missing", [new SwitchCase("match", child)]),
+            "empty-workflow" => new Workflow("empty"),
+            "nested-skipped" => new Workflow("nested").Add(new ConditionalStep("skip", new AlwaysFalse(), child)),
+            _ => new SwitchStep("switch", _ => "missing", [], child)
+        };
+        var runtime = new WorkflowRuntime(
+            [run, new LoopStepExecutor(resolver), new SwitchStepExecutor(resolver),
+                new WorkflowStepExecutor(new Lazy<IWorkflowRuntime>(() => innerRuntime))],
+            new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(
+            new Workflow("outer").Add(child).Add(selected), new PipelineContext());
+
+        Assert.True(result.Success);
+        var skipped = scenario != "default-switch";
+        Assert.Equal(skipped, result.Steps[1].IsSkipped);
+        Assert.Equal(skipped ? 0.01m : 0.02m, result.Cost!.TotalCost);
+        Assert.False(result.Cost.IsPartial);
+        if (skipped)
+            Assert.Null(result.Steps[1].Cost);
+    }
+
     private sealed class OverlappingExecutor : IStepExecutor
     {
         private readonly TaskCompletionSource _bothEntered =
