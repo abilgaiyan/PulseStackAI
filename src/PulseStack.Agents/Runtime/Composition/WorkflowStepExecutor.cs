@@ -42,7 +42,7 @@ internal sealed class WorkflowStepExecutor
             Success = result.Success,
             Output = result.FinalOutput,
             Cost = result.Cost ?? CostAggregator.Aggregate(result.Steps.Where(x => !x.IsSkipped).Select(x => x.Cost)),
-            IsSkipped = result.Cost is null && result.Steps.Count > 0 && result.Steps.All(x => x.IsSkipped),
+            IsSkipped = result.Cost is null && (result.Steps.Count > 0 || workflow.Steps.Count == 0) && result.Steps.All(x => x.IsSkipped),
             Usage = result.Usage ?? (
                 result.Steps.Any(x => x.Usage is not null)
                     ? new UsageAggregator()
