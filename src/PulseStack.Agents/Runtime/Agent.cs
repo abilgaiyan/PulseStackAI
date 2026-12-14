@@ -1,4 +1,5 @@
 using PulseStack.Abstractions.Agents;
+using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Knowledge;
 using PulseStack.Agents.Runtime.Diagnostics;
@@ -24,7 +25,8 @@ internal sealed class Agent :
         AgentComposition composition,
         AgentBinding binding,
         KnowledgeExecutionOptions? knowledgeOptions = null,
-        ExecutionCostResolver? costResolver = null)
+        ExecutionCostResolver? costResolver = null,
+        IEnumerable<IReportedCostExtractor>? reportedCostExtractors = null)
     {
         ArgumentNullException.ThrowIfNull(composition);
         ArgumentNullException.ThrowIfNull(binding);
@@ -50,7 +52,8 @@ internal sealed class Agent :
             knowledge: composition.Knowledge,
             knowledgeOptions: knowledgeOptions,
             costResolver: costResolver,
-            provider: composition.Model.Options.Provider);
+            provider: composition.Model.Options.Provider,
+            reportedCostExtractors: reportedCostExtractors);
     }
 
     public Task<AgentResponse> RunAsync(
