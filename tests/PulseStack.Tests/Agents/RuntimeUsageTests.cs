@@ -374,6 +374,48 @@ public class RuntimeUsageTests
         Assert.True(cost.IsPartial);
     }
 
+    [Fact]
+    public async Task Timed_out_pipeline_retains_completed_consumption()
+    {
+        var result = await new PipelineRuntime(new RuntimeEventDispatcher()).ExecuteAsync(
+            "timeout",
+            [
+                new UsageAgent("first", "first", "model-a", 1, 1),
+                new UsageAgent("interrupt", "interrupt", "model-a", 1, 1)
+            ],
+            new PipelineContext { Input = "input", CurrentOutput = "input" },
+            new SequentialPipelineExecutionStrategy(new TimeoutRuntime()),
+            new PipelineExecutionPolicy { Timeout = TimeSpan.FromSeconds(1) });
+
+        Assert.False(result.Success);
+        Assert.Equal(ExecutionStatus.TimedOut, result.Status);
+        Assert.Equal("pipeline_timeout", Assert.Single(result.Errors).Code);
+        Assert.Equal(2L, result.TotalUsage.TotalTokens);
+        Assert.True(result.TotalUsage.IsPartial);
+        var cost = Assert.IsType<AICost>(result.TotalCost);
+        Assert.Equal(0.01m, cost.TotalCost);
+        Assert.True(cost.IsPartial);
+    }
+
+    private sealed class TimeoutRuntime : IAgentExecutionRuntime
+    {
+        public async Task<AgentExecutionResult> ExecuteAsync(
+            IAgent agent, PipelineContext context, AgentExecutionContext executionContext,
+            PipelineExecutionPolicy policy, CancellationToken cancellationToken = default)
+        {
+            if (agent.Name == "interrupt")
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+
+            return new AgentExecutionResult
+            {
+                Success = true,
+                Output = agent.Name,
+                Usage = new AIUsage { PromptTokens = 1, CompletionTokens = 1 },
+                Cost = new AICost { PromptCost = 0.01m }
+            };
+        }
+    }
+
     private sealed class ThrowingRuntime : IAgentExecutionRuntime
     {
         public Task<AgentExecutionResult> ExecuteAsync(
