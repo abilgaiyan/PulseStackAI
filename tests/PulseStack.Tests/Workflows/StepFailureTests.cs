@@ -346,6 +346,57 @@ public sealed class StepFailureTests
             => throw new NotSupportedException();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Workflow_preserves_interruption_contract(bool cancelled)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var executor = new InterruptingStepExecutor(cancelled, cancellation);
+        var runtime = new WorkflowRuntime([executor], new RuntimeEventDispatcher());
+        var workflow = new Workflow("interrupted")
+            .Add(new RunStep(new FakeAgent("first", "output")))
+            .Add(new RunStep(new FakeAgent("second", "output")));
+
+        if (cancelled)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                runtime.ExecuteAsync(workflow, new PipelineContext(), cancellation.Token));
+        else
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                runtime.ExecuteAsync(workflow, new PipelineContext(), cancellation.Token));
+
+        Assert.Equal(2, executor.Calls);
+    }
+
+    private sealed class InterruptingStepExecutor(bool cancelled, CancellationTokenSource cancellation) : IStepExecutor
+    {
+        public int Calls { get; private set; }
+
+        public bool CanExecute(IWorkflowStep step) => true;
+
+        public Task<StepExecutionResult> ExecuteAsync(
+            IWorkflowStep step, PipelineContext context, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            if (Calls == 1)
+                return Task.FromResult(new StepExecutionResult
+                {
+                    StepName = step.Name,
+                    Success = true,
+                    Cost = new AICost { PromptCost = 0.01m },
+                    Usage = new AIUsage { PromptTokens = 7 }
+                });
+
+            if (cancelled)
+            {
+                cancellation.Cancel();
+                return Task.FromCanceled<StepExecutionResult>(cancellationToken);
+            }
+
+            return Task.FromException<StepExecutionResult>(new InvalidOperationException("interrupted"));
+        }
+    }
+
     private sealed class OverlappingExecutor : IStepExecutor
     {
         private readonly TaskCompletionSource _bothEntered =
