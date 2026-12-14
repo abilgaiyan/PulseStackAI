@@ -49,7 +49,8 @@ internal sealed class Agent :
             new RuntimeEventDispatcher(),
             knowledge: composition.Knowledge,
             knowledgeOptions: knowledgeOptions,
-            costResolver: costResolver);
+            costResolver: costResolver,
+            provider: composition.Model.Options.Provider);
     }
 
     public Task<AgentResponse> RunAsync(
