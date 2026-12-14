@@ -6,6 +6,13 @@ using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat;
 using Xunit;
+using Microsoft.Extensions.DependencyInjection;
+using PulseStack.Providers.OpenRouter.DependencyInjection;
+using PulseStack.Agents.Runtime;
+using PulseStack.Agents.Runtime.Diagnostics;
+using PulseStack.Abstractions.Agents;
+using PulseStack.Core.Security;
+using PulseStack.Core.Tools;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Providers.OpenRouter.Models;
 using Xunit.Abstractions;
@@ -78,6 +85,42 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
 
         Assert.NotNull(cost);
         Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
+    [Fact]
+    public async Task Registered_extractor_accounts_for_actual_sdk_response()
+    {
+        var services = new ServiceCollection();
+        services.UseOpenRouter("offline-test-key", "openai/test-model");
+        services.UseOpenRouter("offline-test-key", "openai/test-model");
+        using var provider = services.BuildServiceProvider();
+        var extractors = provider.GetServices<IReportedCostExtractor>().ToArray();
+        Assert.IsType<OpenRouterReportedCostExtractor>(Assert.Single(extractors));
+
+        using var http = new HttpClient(new CompletionHandler());
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, null,
+            null, "openai/test-model", null, new RuntimeEventDispatcher(),
+            provider: "OpenRouter", reportedCostExtractors: extractors);
+        var result = await runtime.RunAsync(new PipelineContext
+        {
+            Input = "test", CurrentOutput = "test"
+        });
+
+        Assert.Equal("answer", result.Text);
+        Assert.Equal(7L, Assert.IsType<AIUsage>(result.Usage).TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.0025m, cost.TotalCost);
         Assert.Equal(AICostSource.ProviderReported, cost.Source);
         Assert.Equal("USD", cost.Currency);
         Assert.False(cost.IsPartial);
