@@ -1,3 +1,4 @@
+using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Abstractions.Workflows;
@@ -55,6 +56,7 @@ internal sealed class ParallelStepExecutor
             Success = results.All(x => x.Success),
             Output = output,
             Failures = Array.AsReadOnly(results.SelectMany(x => x.Failures).ToArray()),
+            Cost = CostAggregator.Aggregate(results.Select(x => x.Cost)),
             Usage =
                 results.Any(x => x.Usage is not null)
                     ? new UsageAggregator()
