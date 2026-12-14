@@ -288,9 +288,62 @@ public sealed class StepFailureTests
         var skipped = scenario != "default-switch";
         Assert.Equal(skipped, result.Steps[1].IsSkipped);
         Assert.Equal(skipped ? 0.01m : 0.02m, result.Cost!.TotalCost);
+        Assert.Equal(skipped ? 7L : 14L, result.Usage!.TotalTokens);
+        Assert.False(result.Usage.IsPartial);
         Assert.False(result.Cost.IsPartial);
         if (skipped)
             Assert.Null(result.Steps[1].Cost);
+    }
+
+    [Fact]
+    public async Task Pipeline_step_forwards_aggregate_cost_once()
+    {
+        var cost = new AICost { PromptCost = 0.03m, IsPartial = true };
+        var pipeline = new AccountingPipelineStep(cost);
+        var runtime = new WorkflowRuntime(
+            [new PipelineStepExecutor()], new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(
+            new Workflow("outer").Add(pipeline), new PipelineContext());
+
+        Assert.True(result.Success);
+        Assert.Same(cost, Assert.Single(result.Steps).Cost);
+        Assert.Same(cost, result.Cost);
+        Assert.Equal(1, pipeline.Calls);
+        Assert.Equal(7L, result.Usage!.TotalTokens);
+    }
+
+    private sealed class AccountingPipelineStep(AICost cost) : IAgentPipeline, IWorkflowStep
+    {
+        public string Name => "pipeline";
+        public WorkflowStepId Id { get; } = WorkflowStepId.New();
+        public IReadOnlyList<IWorkflowStep> Children => [];
+        public int Calls { get; private set; }
+
+        public Task<PipelineExecutionResult> RunDetailedAsync(
+            PipelineContext context, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Calls++;
+            return Task.FromResult(new PipelineExecutionResult
+            {
+                Success = true,
+                TotalCost = cost,
+                TotalUsage = new AIUsage { PromptTokens = 7 }
+            });
+        }
+
+        public Task<PipelineExecutionResult> RunDetailedAsync(
+            string input, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<PipelineResult> RunAsync(
+            string input, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<PipelineResult> RunAsync(
+            PipelineContext context, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
     }
 
     private sealed class OverlappingExecutor : IStepExecutor
