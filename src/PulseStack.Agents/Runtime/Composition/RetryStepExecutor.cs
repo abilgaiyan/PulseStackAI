@@ -44,7 +44,8 @@ internal sealed class RetryStepExecutor
                     cancellationToken);
 
             usages.Add(lastResult.Usage);
-            costs.Add(lastResult.Cost);
+            if (!lastResult.IsSkipped)
+                costs.Add(lastResult.Cost);
 
             if (lastResult.Success)
             {
@@ -54,6 +55,7 @@ internal sealed class RetryStepExecutor
                     Success = lastResult.Success,
                     Output = lastResult.Output,
                     Cost = CostAggregator.Aggregate(costs),
+                    IsSkipped = costs.Count == 0,
                     Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null,
                     Failures = lastResult.Failures
                 };
@@ -66,6 +68,7 @@ internal sealed class RetryStepExecutor
             Success = lastResult!.Success,
             Output = lastResult.Output,
             Cost = CostAggregator.Aggregate(costs),
+            IsSkipped = costs.Count == 0,
             Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null,
             Failures = lastResult.Failures
         };
