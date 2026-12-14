@@ -97,6 +97,42 @@ public sealed class ProviderUsageAccountingTests
         Assert.Equal(2 + retries, client.Calls);
     }
 
+    [Theory]
+    [InlineData(0L, 0L, 100L, true, false)]
+    [InlineData(0L, 0L, 100L, false, false)]
+    [InlineData(0L, 0L, 0L, true, false)]
+    [InlineData(0L, 0L, null, true, false)]
+    [InlineData(0L, 0L, 0L, false, true)]
+    [InlineData(5L, 0L, 100L, true, true)]
+    public void Estimation_requires_usable_token_breakdown(
+        long prompt, long completion, long? total, bool partial, bool expected)
+    {
+        var resolver = new ExecutionCostResolver(new TestPricingProvider(), new CostCalculator());
+        var usage = new AIUsage
+        {
+            Provider = "openai", Model = "openai/test-model",
+            PromptTokens = prompt, CompletionTokens = completion,
+            ReportedTotalTokens = total, IsPartial = partial
+        };
+        var cost = resolver.Resolve(usage);
+        if (expected)
+        {
+            Assert.NotNull(cost);
+            Assert.Equal(prompt / 1_000_000m, cost.TotalCost);
+            Assert.Equal(partial, cost.IsPartial);
+        }
+        else
+        {
+            Assert.Null(cost);
+        }
+
+        var reported = new AICost
+        {
+            Source = AICostSource.ProviderReported, ReportedTotalCost = 0m
+        };
+        Assert.Same(reported, resolver.Resolve(usage, reported));
+    }
+
     [Fact]
     public void Total_only_usage_survives_aggregation()
     {
