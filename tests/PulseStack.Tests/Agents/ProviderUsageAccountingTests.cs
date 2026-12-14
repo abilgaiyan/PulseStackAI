@@ -239,6 +239,61 @@ public sealed class ProviderUsageAccountingTests
         }
     }
 
+    [Theory]
+    [InlineData("reported", "0.005", AICostSource.ProviderReported)]
+    [InlineData("zero", "0", AICostSource.ProviderReported)]
+    [InlineData("missing", "0.000014", AICostSource.Estimated)]
+    [InlineData("throw", "0.000014", AICostSource.Estimated)]
+    [InlineData("negative", "0.000014", AICostSource.Estimated)]
+    [InlineData("mixed", "0.002507", AICostSource.Mixed)]
+    public async Task Reported_cost_precedence_is_applied_per_tool_response(
+        string scenario, string expected, AICostSource source)
+    {
+        using var client = new Client(false);
+        var tools = new ToolRegistry();
+        tools.Register(new CalculatorTool());
+        var extractor = new ScenarioExtractor(scenario);
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools,
+            null, null, null, new RuntimeEventDispatcher(),
+            costResolver: new ExecutionCostResolver(new TestPricingProvider(), new CostCalculator()),
+            provider: "OpenRouter", reportedCostExtractors: [extractor]);
+
+        var result = await runtime.RunAsync(new PipelineContext
+        {
+            Input = "calculate", CurrentOutput = "calculate"
+        });
+
+        Assert.Equal("25", result.Text);
+        Assert.Equal(2, client.Calls);
+        Assert.Equal(2, extractor.Calls);
+        Assert.Equal(14L, Assert.IsType<AIUsage>(result.Usage).TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), cost.TotalCost);
+        Assert.Equal(source, cost.Source);
+        Assert.False(cost.IsPartial);
+    }
+
+    private sealed class ScenarioExtractor(string scenario) : IReportedCostExtractor
+    {
+        public int Calls { get; private set; }
+
+        public AICost? Extract(ChatResponse response, UsageExtractionContext context)
+        {
+            Calls++;
+            if (scenario == "throw")
+                throw new InvalidOperationException("accounting unavailable");
+            if (scenario == "missing" || (scenario == "mixed" && Calls == 2))
+                return null;
+            return new AICost
+            {
+                Source = AICostSource.ProviderReported,
+                ReportedTotalCost = scenario == "zero" ? 0m : scenario == "negative" ? -1m : 0.0025m,
+                Currency = "USD"
+            };
+        }
+    }
+
     private static void AssertCost(AICost? value, long tokens, bool partial)
     {
         var cost = Assert.IsType<AICost>(value);
