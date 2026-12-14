@@ -104,8 +104,8 @@ internal sealed class WorkflowRuntime
 
             Steps = results,
             Cost = CostAggregator.Aggregate(results.Where(x => !x.IsSkipped).Select(x => x.Cost)),
-            Usage = results.Any(x => x.Usage is not null)
-                ? new UsageAggregator().Aggregate(results.Select(x => x.Usage))
+            Usage = results.Any(x => !x.IsSkipped && x.Usage is not null)
+                ? new UsageAggregator().Aggregate(results.Where(x => !x.IsSkipped).Select(x => x.Usage))
                 : null,
             Duration = Stopwatch.GetElapsedTime(startedTimestamp)
         };
