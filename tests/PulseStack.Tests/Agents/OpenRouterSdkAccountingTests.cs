@@ -6,6 +6,14 @@ using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat;
 using Xunit;
+using PulseStack.Abstractions.Assets;
+using PulseStack.Abstractions.Chat;
+using PulseStack.Abstractions.Models;
+using PulseStack.Abstractions.Providers;
+using PulseStack.Abstractions.Runtime.Realization.Composition;
+using PulseStack.Agents.DependencyInjection;
+using PulseStack.Core.Assets;
+using PulseStack.Core.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using PulseStack.Providers.OpenRouter.DependencyInjection;
 using PulseStack.Agents.Runtime;
@@ -124,6 +132,77 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
         Assert.Equal(AICostSource.ProviderReported, cost.Source);
         Assert.Equal("USD", cost.Currency);
         Assert.False(cost.IsPartial);
+    }
+
+    [Fact]
+    public async Task Composed_agent_receives_registered_extractor_automatically()
+    {
+        using var http = new HttpClient(new CompletionHandler());
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+        var model = new ModelAssetFactory(new OfflineModelCatalog()).Create(
+            new ModelAssetOptions("OpenRouter", "openai/test-model"));
+        var services = new ServiceCollection();
+        services.AddSingleton<IProviderResolver>(new OfflineProviderResolver(client));
+        services.AddSingleton<IAsset>(model);
+        services.AddPulseStack();
+        services.AddPulseStackAgents();
+        services.UseOpenRouter("offline-test-key", "openai/test-model");
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var composer = scope.ServiceProvider.GetRequiredService<IAgentComposer>();
+        var definition = new AgentDefinitionFactory().Create(new AgentDefinitionOptions
+        {
+            Name = "AccountingAgent",
+            Goal = "Verify provider accounting",
+            Role = "Test worker",
+            Model = new AssetReference(model.Type, model.Id, model.Urn, model.Version)
+        });
+        var agent = await composer.ComposeAsync(definition);
+        var result = await agent.RunAsync("test");
+
+        Assert.Equal("answer", result.Text);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal("OpenRouter", usage.Provider);
+        Assert.Equal(7L, usage.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.0025m, cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
+    private sealed class OfflineModelCatalog : IModelCatalog
+    {
+        public IReadOnlyCollection<ProviderModelDescriptor> GetModels() =>
+            [new ProviderModelDescriptor("OpenRouter", "openai/test-model")];
+
+        public bool Contains(string provider, string model) =>
+            provider == "OpenRouter" && model == "openai/test-model";
+    }
+
+    private sealed class OfflineProviderResolver(IChatClient client) : IProviderResolver
+    {
+        public IChatClientFactory Resolve(string provider)
+        {
+            Assert.Equal("OpenRouter", provider);
+            return new OfflineClientFactory(client);
+        }
+    }
+
+    private sealed class OfflineClientFactory(IChatClient client) : IChatClientFactory
+    {
+        public IChatClient Create(string model)
+        {
+            Assert.Equal("openai/test-model", model);
+            return client;
+        }
     }
 
     private sealed class CompletionHandler(string? wireCost = "0.0025") : HttpMessageHandler
