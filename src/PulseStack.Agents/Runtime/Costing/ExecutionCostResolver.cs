@@ -9,10 +9,14 @@ internal sealed class ExecutionCostResolver(
 {
     internal AICost? Resolve(AIUsage? usage, AICost? reportedCost = null)
     {
-        if (reportedCost is not null)
+        if (reportedCost is not null && IsValidCost(reportedCost))
             return reportedCost;
 
         if (usage is null ||
+            usage.PromptTokens < 0 || usage.CompletionTokens < 0 ||
+            usage.ReportedTotalTokens is < 0 ||
+            (usage.ReportedTotalTokens is long total &&
+                total < (decimal)usage.PromptTokens + usage.CompletionTokens) ||
             string.IsNullOrWhiteSpace(usage.Provider) ||
             string.IsNullOrWhiteSpace(usage.Model) ||
             string.Equals(usage.Provider, "Multiple", StringComparison.OrdinalIgnoreCase) ||
@@ -27,9 +31,16 @@ internal sealed class ExecutionCostResolver(
 
         try
         {
-            return pricingProvider.TryGetPricing(usage.Provider, usage.Model, out var pricing)
-                ? calculator.Calculate(usage, pricing)
-                : null;
+            if (!pricingProvider.TryGetPricing(usage.Provider, usage.Model, out var pricing) ||
+                pricing is null ||
+                !string.Equals(pricing.Provider, usage.Provider, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(pricing.Model, usage.Model, StringComparison.OrdinalIgnoreCase) ||
+                pricing.InputPricePerMillionTokens < 0 || pricing.OutputPricePerMillionTokens < 0 ||
+                string.IsNullOrWhiteSpace(pricing.Currency))
+                return null;
+
+            var cost = calculator.Calculate(usage, pricing);
+            return cost is not null && IsValidCost(cost) ? cost : null;
         }
         catch (Exception)
         {
@@ -37,4 +48,10 @@ internal sealed class ExecutionCostResolver(
             return null;
         }
     }
+
+    private static bool IsValidCost(AICost cost) =>
+        !cost.HasCurrencyConflict &&
+        !string.IsNullOrWhiteSpace(cost.Currency) &&
+        cost.PromptCost >= 0m && cost.CompletionCost >= 0m &&
+        cost.ReportedTotalCost is not < 0m;
 }
