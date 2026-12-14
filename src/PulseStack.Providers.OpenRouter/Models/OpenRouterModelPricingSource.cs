@@ -69,6 +69,7 @@ public sealed class OpenRouterModelPricingSource(
                 Model = model,
                 InputPricePerMillionTokens = input,
                 OutputPricePerMillionTokens = output,
+                IsPartial = HasAdditionalPricing(pricing),
                 Currency = "USD"
             });
         }
@@ -77,6 +78,21 @@ public sealed class OpenRouterModelPricingSource(
             throw new JsonException("OpenRouter pricing response contains no usable token rates.");
 
         return prices.AsReadOnly();
+    }
+
+    private static bool HasAdditionalPricing(JsonElement pricing)
+    {
+        foreach (var property in pricing.EnumerateObject())
+        {
+            if (property.Name is "prompt" or "completion")
+                continue;
+
+            // Unknown or nonzero additional rates cannot establish complete coverage.
+            if (!TryReadRate(pricing, property.Name, out var rate) || rate != 0m)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool TryReadRate(JsonElement pricing, string name, out decimal normalized)
