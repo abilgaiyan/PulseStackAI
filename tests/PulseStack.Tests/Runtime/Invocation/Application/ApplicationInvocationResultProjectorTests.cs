@@ -41,13 +41,15 @@ public sealed class ApplicationInvocationResultProjectorTests
             FinalOutput = "  exact final output  ",
             Steps = steps,
             Duration = TimeSpan.FromSeconds(2),
-            Usage = new AIUsage { PromptTokens = 5, IsPartial = true }
+            Usage = new AIUsage { PromptTokens = 5, IsPartial = true },
+            Cost = new AICost { PromptCost = 0.01m, IsPartial = true }
         };
 
         var result = ApplicationInvocationResultProjector.Project(application, execution);
 
         Assert.Equal(execution.Duration, result.Duration);
         Assert.Same(execution.Usage, result.Usage);
+        Assert.Same(execution.Cost, result.Cost);
         Assert.Same(application.Project, result.Project);
         Assert.Same(application.EntryWorkflow, result.EntryWorkflow);
         Assert.Equal(success, result.Success);
@@ -136,6 +138,39 @@ public sealed class ApplicationInvocationResultProjectorTests
         Assert.Null(legacy.Usage);
         Assert.Null(projected.Duration);
         Assert.Null(projected.Usage);
+        Assert.Null(legacy.Cost);
+        Assert.Null(projected.Cost);
+        var metrics = new ApplicationInvocationResult(application.Project, application.EntryWorkflow,
+            true, "", [], TimeSpan.Zero, new AIUsage());
+        Assert.Null(metrics.Cost);
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("free")]
+    [InlineData("partial")]
+    [InlineData("conflict")]
+    public void Projection_preserves_cost_without_reaggregation(string scenario)
+    {
+        AICost? cost = scenario switch
+        {
+            "unknown" => null,
+            "free" => new AICost(),
+            "partial" => new AICost { PromptCost = 0.02m, IsPartial = true },
+            _ => new AICost { HasCurrencyConflict = true, IsPartial = true, Currency = string.Empty }
+        };
+        var execution = new WorkflowExecutionResult
+        {
+            Success = true,
+            Cost = cost,
+            Steps = [new StepExecutionResult { StepName = "child", Success = true,
+                Cost = new AICost { PromptCost = 0.99m } }]
+        };
+
+        var result = ApplicationInvocationResultProjector.Project(Application(), execution);
+
+        Assert.Same(cost, result.Cost);
+        Assert.Equal(cost?.TotalCost, result.Cost?.TotalCost);
     }
 
     private static RealizedApplication Application()
