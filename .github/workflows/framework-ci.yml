@@ -1,0 +1,39 @@
+name: PulseStackAI CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: framework-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Release build, regression and package validation
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify and produce development packages
+        shell: pwsh
+        run: ./scripts/Pack-Packages.ps1 -ProductionKind Development
+      - name: Upload verified development packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulsestack-development-${{ github.sha }}
+          path: |
+            artifacts/packages/staging/**/*.nupkg
+            artifacts/packages/staging/**/package-production.json
+          if-no-files-found: error
+          retention-days: 14
