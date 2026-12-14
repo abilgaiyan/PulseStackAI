@@ -126,6 +126,7 @@ public class WorkflowRuntimeTests
             Success = false,
             Output = "output",
             Usage = new AIUsage { PromptTokens = 5 },
+            Cost = new AICost { PromptCost = 0.01m },
             Failures = [new StepFailure(step.Id, step.Name, "Failure", "Failed")]
         };
         var measured = await StepExecutionTiming.ExecuteAsync(
@@ -135,6 +136,7 @@ public class WorkflowRuntimeTests
         Assert.Equal(original.StepName, measured.StepName);
         Assert.Equal(original.Output, measured.Output);
         Assert.Same(original.Usage, measured.Usage);
+        Assert.Same(original.Cost, measured.Cost);
         Assert.Same(original.Failures, measured.Failures);
         Assert.True(measured.Duration is { } duration && duration >= TimeSpan.Zero);
         Assert.Null(original.Duration);
@@ -184,6 +186,55 @@ public class WorkflowRuntimeTests
         Assert.Empty(result.Steps);
         Assert.Null(result.Usage);
         Assert.True(result.Duration is { } duration && duration >= TimeSpan.Zero);
+    }
+
+    [Theory]
+    [InlineData("skipped")]
+    [InlineData("unknown")]
+    [InlineData("free")]
+    [InlineData("conflict")]
+    public async Task Workflow_cost_distinguishes_accounting_coverage(string scenario)
+    {
+        var first = new AICost { PromptCost = 0.01m };
+        var second = new StepExecutionResult
+        {
+            Success = true,
+            IsSkipped = scenario == "skipped",
+            Cost = scenario switch
+            {
+                "free" => new AICost(),
+                "conflict" => new AICost { PromptCost = 0.02m, Currency = "EUR" },
+                _ => null
+            }
+        };
+        var workflow = new Workflow("cost")
+            .Add(new TestWorkflowStep("first"))
+            .Add(new TestWorkflowStep("second"));
+        var runtime = new WorkflowRuntime(
+            [new NamedResultExecutor(first, second)], new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(workflow, new PipelineContext());
+
+        Assert.True(result.Success);
+        Assert.Equal(second.IsSkipped, result.Steps[1].IsSkipped);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(scenario == "conflict", cost.HasCurrencyConflict);
+        Assert.Equal(scenario is "unknown" or "conflict", cost.IsPartial);
+        if (scenario == "conflict")
+            Assert.Null(cost.TotalCost);
+        else
+            Assert.Equal(0.01m, cost.TotalCost);
+    }
+
+    private sealed class NamedResultExecutor(AICost first, StepExecutionResult second) : IStepExecutor
+    {
+        public bool CanExecute(IWorkflowStep step) => true;
+
+        public Task<StepExecutionResult> ExecuteAsync(
+            IWorkflowStep step, PipelineContext context, CancellationToken cancellationToken = default)
+            => Task.FromResult(step.Name == "first"
+                ? new StepExecutionResult { Success = true, Cost = first }
+                : second);
     }
 
     private sealed class ResultExecutor(StepExecutionResult result) : IStepExecutor
