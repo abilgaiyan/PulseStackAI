@@ -56,7 +56,8 @@ internal sealed class ParallelStepExecutor
             Success = results.All(x => x.Success),
             Output = output,
             Failures = Array.AsReadOnly(results.SelectMany(x => x.Failures).ToArray()),
-            Cost = CostAggregator.Aggregate(results.Select(x => x.Cost)),
+            Cost = CostAggregator.Aggregate(results.Where(x => !x.IsSkipped).Select(x => x.Cost)),
+            IsSkipped = results.All(x => x.IsSkipped),
             Usage =
                 results.Any(x => x.Usage is not null)
                     ? new UsageAggregator()
