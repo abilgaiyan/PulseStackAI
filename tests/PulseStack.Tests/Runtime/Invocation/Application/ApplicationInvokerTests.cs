@@ -354,6 +354,9 @@ public sealed class ApplicationInvokerTests
         Assert.Equal(success, result.Success);
         Assert.Equal("output", result.FinalOutput);
         Assert.Equal(14L, result.Usage!.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.02m, cost.TotalCost);
+        Assert.False(cost.IsPartial);
         Assert.False(result.Usage.IsPartial);
         Assert.Equal(2, result.Steps.Count);
         Assert.True(result.Duration is { } duration && duration >= TimeSpan.Zero);
@@ -381,6 +384,7 @@ public sealed class ApplicationInvokerTests
                 Success = success,
                 Output = context.CurrentOutput,
                 Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 },
+                Cost = new AICost { PromptCost = 0.01m },
                 Failures = success ? [] : [new StepFailure(step.Id, step.Name, "Failure", "Safe failure")]
             });
         }
