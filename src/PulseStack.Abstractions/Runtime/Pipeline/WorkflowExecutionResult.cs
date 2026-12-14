@@ -8,6 +8,9 @@ public sealed class WorkflowExecutionResult
 
     public AIUsage? Usage { get; init; }
 
+    /// <summary>Known execution cost, when available.</summary>
+    public AICost? Cost { get; init; }
+
     public bool Success { get; init; }
 
     public string FinalOutput { get; init; } = string.Empty;
