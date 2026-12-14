@@ -34,6 +34,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
     private readonly IConversationMemory? _memory;
     private readonly string? _model;
     private readonly string? _provider;
+    private readonly IReportedCostExtractor[] _reportedCostExtractors = [];
     private readonly IAgent? _agent;
     private readonly IRuntimeEventDispatcher _eventDispatcher;
     private readonly UsageExtractorRegistry _usageExtractors;
@@ -83,8 +84,10 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         IReadOnlyCollection<IKnowledgeSource>? knowledge = null,
         KnowledgeExecutionOptions? knowledgeOptions = null,
         ExecutionCostResolver? costResolver = null,
-        string? provider = null)
+        string? provider = null,
+        IEnumerable<IReportedCostExtractor>? reportedCostExtractors = null)
     {
+        _reportedCostExtractors = reportedCostExtractors?.ToArray() ?? [];
         _provider = provider;
         _costResolver = costResolver ?? _costResolver;
         _client = client ?? throw new ArgumentNullException(nameof(client));
@@ -892,20 +895,38 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
             _provider ?? ProviderModelParser.ExtractProvider(
                 model);
 
-        var usage =
-            _usageExtractors.Extract(
-                response,
-                new UsageExtractionContext
+        var extractionContext = new UsageExtractionContext
+        {
+            Model = model ?? string.Empty,
+            Provider = provider
+        };
+        var usage = _usageExtractors.Extract(response, extractionContext);
+        AICost? reportedCost = null;
+        foreach (var extractor in _reportedCostExtractors)
+        {
+            try
+            {
+                var candidate = extractor.Extract(response, extractionContext);
+                if (candidate is { Source: AICostSource.ProviderReported,
+                    ReportedTotalCost: >= 0m, HasCurrencyConflict: false }
+                    && !string.IsNullOrWhiteSpace(candidate.Currency))
                 {
-                    Model = model ?? string.Empty,
-                    Provider = provider
-                });
+                    reportedCost = candidate;
+                    break;
+                }
+            }
+            catch (Exception)
+            {
+                // Optional monetary evidence must not interrupt execution.
+            }
+        }
 
         return new AgentResponse
         {
             Text = response.Text ?? string.Empty,
             Model = model,
-            Usage = usage
+            Usage = usage,
+            Cost = reportedCost
         };
     }
 
