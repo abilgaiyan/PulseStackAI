@@ -6,6 +6,8 @@ using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat;
 using Xunit;
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Providers.OpenRouter.Models;
 using Xunit.Abstractions;
 
 namespace PulseStack.Tests.Agents;
@@ -42,7 +44,46 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
         }
     }
 
-    private sealed class CompletionHandler : HttpMessageHandler
+    [Theory]
+    [InlineData("0.0025", "OpenRouter", "0.0025")]
+    [InlineData("0", "openrouter", "0")]
+    [InlineData("-1", "OpenRouter", null)]
+    [InlineData("null", "OpenRouter", null)]
+    [InlineData("\"invalid\"", "OpenRouter", null)]
+    [InlineData(null, "OpenRouter", null)]
+    [InlineData("0.0025", "OpenAI", null)]
+    public async Task Extractor_preserves_only_valid_openrouter_cost(
+        string? wireCost, string provider, string? expected)
+    {
+        using var http = new HttpClient(new CompletionHandler(wireCost));
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+        var response = await client.GetResponseAsync(
+            [new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, "test")]);
+
+        response.Usage = null;
+        var cost = new OpenRouterReportedCostExtractor().Extract(response,
+            new UsageExtractionContext { Provider = provider });
+
+        if (expected is null)
+        {
+            Assert.Null(cost);
+            return;
+        }
+
+        Assert.NotNull(cost);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
+    private sealed class CompletionHandler(string? wireCost = "0.0025") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -64,11 +105,12 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
                       "usage": {
                         "prompt_tokens": 5,
                         "completion_tokens": 2,
-                        "total_tokens": 7,
-                        "cost": 0.0025
+                        "total_tokens": 7
+                        COST_FIELD
                       }
                     }
-                    """, Encoding.UTF8, "application/json")
+                    """.Replace("COST_FIELD", wireCost is null ? string.Empty : ", \"cost\": " + wireCost,
+                    StringComparison.Ordinal), Encoding.UTF8, "application/json")
             });
         }
     }
