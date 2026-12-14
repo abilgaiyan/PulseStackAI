@@ -59,10 +59,10 @@ internal sealed class ParallelStepExecutor
             Cost = CostAggregator.Aggregate(results.Where(x => !x.IsSkipped).Select(x => x.Cost)),
             IsSkipped = results.All(x => x.IsSkipped),
             Usage =
-                results.Any(x => x.Usage is not null)
+                results.Any(x => !x.IsSkipped && x.Usage is not null)
                     ? new UsageAggregator()
                         .Aggregate(
-                            results.Select(x => x.Usage))
+                            results.Where(x => !x.IsSkipped).Select(x => x.Usage))
                     : null
         };
     }
