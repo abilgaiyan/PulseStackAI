@@ -61,6 +61,7 @@ internal sealed class ConditionalStepExecutor
             Success = result.Success,
             Output = result.Output,
             Usage = result.Usage,
+            Cost = result.Cost,
             Failures = result.Failures
         };
     }
