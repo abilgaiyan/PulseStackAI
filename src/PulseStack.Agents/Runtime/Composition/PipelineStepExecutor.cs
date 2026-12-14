@@ -36,7 +36,8 @@ internal sealed class PipelineStepExecutor
             StepName = pipeline.Name,
             Success = result.Success,
             Output = result.FinalOutput,
-            Usage = result.TotalUsage
+            Usage = result.TotalUsage,
+            Cost = result.TotalCost
         };
     }
 }
