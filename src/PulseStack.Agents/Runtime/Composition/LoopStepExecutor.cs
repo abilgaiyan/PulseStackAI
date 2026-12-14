@@ -45,7 +45,8 @@ internal sealed class LoopStepExecutor
                     context,
                     cancellationToken);
 
-            usages.Add(lastResult.Usage);
+            if (!lastResult.IsSkipped)
+                usages.Add(lastResult.Usage);
             if (!lastResult.IsSkipped)
                 costs.Add(lastResult.Cost);
 
