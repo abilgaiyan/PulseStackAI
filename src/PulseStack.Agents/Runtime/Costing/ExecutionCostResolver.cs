@@ -19,6 +19,12 @@ internal sealed class ExecutionCostResolver(
             string.Equals(usage.Model, "Multiple", StringComparison.OrdinalIgnoreCase))
             return null;
 
+        // A partial zero breakdown is not evidence of free execution.
+        // Preserve known nonzero components as partial estimates.
+        if (usage.PromptTokens == 0 && usage.CompletionTokens == 0 &&
+            (usage.IsPartial || usage.ReportedTotalTokens is > 0))
+            return null;
+
         try
         {
             return pricingProvider.TryGetPricing(usage.Provider, usage.Model, out var pricing)
