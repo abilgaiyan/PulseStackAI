@@ -24,6 +24,7 @@ internal static class StepExecutionTiming
             Output = result.Output,
             Usage = result.Usage,
             Cost = result.Cost,
+            IsSkipped = result.IsSkipped,
             Failures = result.Failures,
             Duration = Stopwatch.GetElapsedTime(started)
         };
