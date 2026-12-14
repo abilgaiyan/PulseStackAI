@@ -12,6 +12,9 @@ public sealed class ModelPricing
 
     public decimal OutputPricePerMillionTokens { get; init; }
 
+    /// <summary>True when the known pricing includes dimensions not represented by token rates.</summary>
+    public bool IsPartial { get; init; }
+
     public string Currency { get; init; }
         = "USD";
 }
