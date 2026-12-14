@@ -103,7 +103,7 @@ internal sealed class WorkflowRuntime
             FinalOutput = context.CurrentOutput ?? string.Empty,
 
             Steps = results,
-            Cost = CostAggregator.Aggregate(results.Select(x => x.Cost)),
+            Cost = CostAggregator.Aggregate(results.Where(x => !x.IsSkipped).Select(x => x.Cost)),
             Usage = results.Any(x => x.Usage is not null)
                 ? new UsageAggregator().Aggregate(results.Select(x => x.Usage))
                 : null,
