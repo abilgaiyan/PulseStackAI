@@ -1,3 +1,4 @@
+using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Agents.Runtime.Usage;
@@ -32,6 +33,7 @@ internal sealed class LoopStepExecutor
 
         StepExecutionResult? lastResult = null;
         var usages = new List<AIUsage?>();
+        var costs = new List<AICost?>();
 
         foreach (var item in loopStep.Items(context))
         {
@@ -44,6 +46,7 @@ internal sealed class LoopStepExecutor
                     cancellationToken);
 
             usages.Add(lastResult.Usage);
+            costs.Add(lastResult.Cost);
 
             if (!lastResult.Success)
             {
@@ -52,6 +55,7 @@ internal sealed class LoopStepExecutor
                     StepName = loopStep.Name,
                     Success = lastResult.Success,
                     Output = lastResult.Output,
+                    Cost = CostAggregator.Aggregate(costs),
                     Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null,
                     Failures = lastResult.Failures
                 };
@@ -63,6 +67,7 @@ internal sealed class LoopStepExecutor
             StepName = loopStep.Name,
             Success = lastResult?.Success ?? true,
             Output = lastResult?.Output ?? context.CurrentOutput,
+            Cost = CostAggregator.Aggregate(costs),
             Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null
         };
     }
