@@ -185,6 +185,60 @@ public sealed class ProviderUsageAccountingTests
             Assert.Same(failure, result.Exception);
     }
 
+    [Theory]
+    [InlineData("OpenRouter", "OpenRouter", 2)]
+    [InlineData(null, "openai", 1)]
+    public async Task Configured_provider_controls_tool_loop_pricing(
+        string? provider, string expectedProvider, int rate)
+    {
+        using var client = new Client(false);
+        var tools = new ToolRegistry();
+        tools.Register(new CalculatorTool());
+        var pricing = new RecordingPricingProvider();
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, tools,
+            null, null, null, new RuntimeEventDispatcher(),
+            costResolver: new ExecutionCostResolver(pricing, new CostCalculator()),
+            provider: provider);
+
+        var result = await runtime.RunAsync(new PipelineContext
+        {
+            Input = "calculate", CurrentOutput = "calculate"
+        });
+
+        Assert.Equal(2, client.Calls);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal(expectedProvider, usage.Provider, ignoreCase: true);
+        Assert.Equal("openai/test-model", usage.Model);
+        Assert.Equal(14L, usage.TotalTokens);
+        Assert.Equal(2, pricing.Lookups.Count);
+        Assert.All(pricing.Lookups, lookup =>
+        {
+            Assert.Equal(expectedProvider, lookup.Provider, ignoreCase: true);
+            Assert.Equal("openai/test-model", lookup.Model);
+        });
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(14m * rate / 1_000_000m, cost.TotalCost);
+        Assert.False(cost.IsPartial);
+    }
+
+    private sealed class RecordingPricingProvider : IModelPricingProvider
+    {
+        public List<(string Provider, string Model)> Lookups { get; } = [];
+
+        public bool TryGetPricing(string provider, string model, out ModelPricing pricing)
+        {
+            Lookups.Add((provider, model));
+            var rate = string.Equals(provider, "OpenRouter", StringComparison.OrdinalIgnoreCase) ? 2m : 1m;
+            pricing = new ModelPricing
+            {
+                Provider = provider, Model = model,
+                InputPricePerMillionTokens = rate, OutputPricePerMillionTokens = rate
+            };
+            return true;
+        }
+    }
+
     private static void AssertCost(AICost? value, long tokens, bool partial)
     {
         var cost = Assert.IsType<AICost>(value);
