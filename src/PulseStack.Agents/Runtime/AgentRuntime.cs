@@ -33,6 +33,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
     private readonly IToolRegistry? _tools;
     private readonly IConversationMemory? _memory;
     private readonly string? _model;
+    private readonly string? _provider;
     private readonly IAgent? _agent;
     private readonly IRuntimeEventDispatcher _eventDispatcher;
     private readonly UsageExtractorRegistry _usageExtractors;
@@ -81,8 +82,10 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         UsageExtractorRegistry? usageExtractors = null,
         IReadOnlyCollection<IKnowledgeSource>? knowledge = null,
         KnowledgeExecutionOptions? knowledgeOptions = null,
-        ExecutionCostResolver? costResolver = null)
+        ExecutionCostResolver? costResolver = null,
+        string? provider = null)
     {
+        _provider = provider;
         _costResolver = costResolver ?? _costResolver;
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _knowledge = knowledge?.ToArray() ?? [];
@@ -886,7 +889,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
             ?? _model;
 
         var provider =
-            ProviderModelParser.ExtractProvider(
+            _provider ?? ProviderModelParser.ExtractProvider(
                 model);
 
         var usage =
