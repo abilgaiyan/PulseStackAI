@@ -26,6 +26,7 @@ public sealed class StepFailureTests
         var result = await executor.ExecuteAsync(step, new PipelineContext());
 
         Assert.Equal(success, result.Success);
+        Assert.Equal(0.01m, result.Cost!.TotalCost);
         if (success)
         {
             Assert.Empty(result.Failures);
@@ -73,6 +74,9 @@ public sealed class StepFailureTests
         var result = await selection.Executor.ExecuteAsync(selection.Step, new PipelineContext());
         Assert.False(result.Success);
         Assert.Equal(child.Id, Assert.Single(result.Failures).StepId);
+        Assert.NotNull(result.Cost);
+        Assert.False(result.Cost.IsPartial);
+        Assert.Equal(result.Usage!.TotalTokens / 7m * 0.01m, result.Cost.TotalCost);
     }
 
     [Fact]
@@ -99,6 +103,7 @@ public sealed class StepFailureTests
         Assert.Empty(result.Failures);
         Assert.Equal(2, runtime.Attempts);
         Assert.Equal(14L, result.Usage!.TotalTokens);
+        Assert.Equal(0.02m, result.Cost!.TotalCost);
     }
 
     [Fact]
@@ -120,6 +125,7 @@ public sealed class StepFailureTests
             new LoopStep("loop", _ => new object[] { 1, 2, 3 }, child), new PipelineContext());
         Assert.True(result.Success);
         Assert.Equal(21L, result.Usage!.TotalTokens);
+        Assert.Equal(0.03m, result.Cost!.TotalCost);
         Assert.False(result.Usage.IsPartial);
     }
 
@@ -145,6 +151,8 @@ public sealed class StepFailureTests
 
         Assert.Equal(success, result.Success);
         Assert.Equal(3, result.Steps.Count);
+        Assert.Equal(success ? 0.06m : 0.05m, result.Cost!.TotalCost);
+        Assert.False(result.Cost.IsPartial);
         Assert.Equal(result.Steps.Sum(x => x.Usage!.TotalTokens), result.Usage!.TotalTokens);
         Assert.Equal(success ? 7L : 14L, result.Steps[0].Usage!.TotalTokens);
         Assert.Equal(14L, result.Steps[2].Usage!.TotalTokens);
@@ -177,6 +185,8 @@ public sealed class StepFailureTests
         Assert.True(result.Success);
         Assert.Equal(14L, result.Usage!.TotalTokens);
         Assert.Same(Assert.Single(result.Steps).Usage, result.Usage);
+        Assert.Equal(0.02m, result.Cost!.TotalCost);
+        Assert.Same(result.Steps[0].Cost, result.Cost);
         Assert.NotNull(result.Steps[0].Duration);
         Assert.NotNull(result.Duration);
     }
@@ -196,6 +206,9 @@ public sealed class StepFailureTests
         Assert.True(result.Success);
         var step = Assert.Single(result.Steps);
         Assert.Null(step.Usage);
+        Assert.True(step.IsSkipped);
+        Assert.Null(step.Cost);
+        Assert.Null(result.Cost);
         Assert.Null(result.Usage);
         Assert.NotNull(step.Duration);
         Assert.Empty(step.Failures);
@@ -215,6 +228,8 @@ public sealed class StepFailureTests
         Assert.True(result.Success);
         Assert.Equal(7L, result.Usage!.TotalTokens);
         Assert.True(result.Usage.IsPartial);
+        Assert.Equal(0.01m, result.Cost!.TotalCost);
+        Assert.True(result.Cost.IsPartial);
     }
 
     [Fact]
@@ -270,7 +285,7 @@ public sealed class StepFailureTests
             {
                 Success = true,
                 Steps = [
-                    new StepExecutionResult { Success = true, Usage = new AIUsage { PromptTokens = 7 } },
+                    new StepExecutionResult { Success = true, Usage = new AIUsage { PromptTokens = 7 }, Cost = new AICost { PromptCost = 0.01m } },
                     new StepExecutionResult { Success = true }
                 ]
             });
@@ -300,7 +315,7 @@ public sealed class StepFailureTests
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new AgentExecutionResult { Success = ++Attempts == 2, Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 } });
+            return Task.FromResult(new AgentExecutionResult { Success = ++Attempts == 2, Cost = new AICost { PromptCost = 0.01m }, Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 } });
         }
     }
 
@@ -315,6 +330,7 @@ public sealed class StepFailureTests
             return Task.FromResult(new AgentExecutionResult
             {
                 Success = success,
+                Cost = new AICost { PromptCost = 0.01m },
                 Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 },
                 Exception = success ? null : new InvalidOperationException("secret-token")
             });
