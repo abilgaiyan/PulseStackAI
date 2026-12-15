@@ -12,6 +12,9 @@ namespace PulseStack.Providers.Ollama.DependencyInjection;
 
 public static class OllamaServiceCollectionExtensions
 {
+    private static readonly Func<IServiceProvider, ChatClientFactoryRegistration> FactoryRegistration =
+        sp => new("Ollama", sp.GetRequiredService<OllamaChatClientFactory>());
+
     public static IServiceCollection UseOllama(
         this IServiceCollection services,
         string endpoint,
@@ -38,7 +41,12 @@ public static class OllamaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
 
-        services.Configure(configure);
+        services.AddOptions<OllamaOptions>()
+            .Configure(configure)
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Endpoint),
+                "Ollama Endpoint is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
+                "Ollama Model is required.");
 
         services.TryAddSingleton<OllamaChatClientFactory>();
 
@@ -53,10 +61,10 @@ public static class OllamaServiceCollectionExtensions
                 .Create(options.Model);
         });
 
-        services.AddSingleton<ChatClientFactoryRegistration>(sp =>
-            new ChatClientFactoryRegistration(
-                "Ollama",
-                sp.GetRequiredService<OllamaChatClientFactory>()));
+        if (!services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ChatClientFactoryRegistration) &&
+                ReferenceEquals(descriptor.ImplementationFactory, FactoryRegistration)))
+            services.AddSingleton(FactoryRegistration);
 
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<

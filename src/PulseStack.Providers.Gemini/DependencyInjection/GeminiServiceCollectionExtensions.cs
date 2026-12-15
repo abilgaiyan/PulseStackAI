@@ -11,6 +11,9 @@ namespace PulseStack.Providers.Gemini.DependencyInjection;
 
 public static class GeminiServiceCollectionExtensions
 {
+    private static readonly Func<IServiceProvider, ChatClientFactoryRegistration> FactoryRegistration =
+        sp => new("Gemini", sp.GetRequiredService<GeminiChatClientFactory>());
+
     public static IServiceCollection UseGemini(
         this IServiceCollection services,
         string apiKey,
@@ -20,15 +23,11 @@ public static class GeminiServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        services.Configure<GeminiOptions>(options =>
+        return services.UseGemini(options =>
         {
             options.ApiKey = apiKey;
             options.Model = model;
         });
-
-        RegisterServices(services);
-
-        return services;
     }
 
     public static IServiceCollection UseGemini(
@@ -38,7 +37,12 @@ public static class GeminiServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configureOptions);
 
-        services.Configure(configureOptions);
+        services.AddOptions<GeminiOptions>()
+            .Configure(configureOptions)
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
+                "Gemini ApiKey is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
+                "Gemini Model is required.");
 
         RegisterServices(services);
 
@@ -61,10 +65,10 @@ public static class GeminiServiceCollectionExtensions
                 .Create(options.Model);
         });
 
-        services.AddSingleton<ChatClientFactoryRegistration>(sp =>
-            new ChatClientFactoryRegistration(
-                "Gemini",
-                sp.GetRequiredService<GeminiChatClientFactory>()));
+        if (!services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ChatClientFactoryRegistration) &&
+                ReferenceEquals(descriptor.ImplementationFactory, FactoryRegistration)))
+            services.AddSingleton(FactoryRegistration);
 
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<

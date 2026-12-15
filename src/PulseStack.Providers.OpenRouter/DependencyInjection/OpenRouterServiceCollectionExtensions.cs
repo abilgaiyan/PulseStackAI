@@ -15,6 +15,9 @@ namespace PulseStack.Providers.OpenRouter.DependencyInjection;
 
 public static class OpenRouterServiceCollectionExtensions
 {
+    private static readonly Func<IServiceProvider, ChatClientFactoryRegistration> FactoryRegistration =
+        sp => new("OpenRouter", sp.GetRequiredService<OpenRouterChatClientFactory>());
+
     public static IServiceCollection UseOpenRouter(
         this IServiceCollection services,
         string apiKey,
@@ -43,9 +46,11 @@ public static class OpenRouterServiceCollectionExtensions
         services.AddOptions<OpenRouterOptions>()
             .Configure(configure)
             .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
-                "OpenRouter API key is required.")
+                "OpenRouter ApiKey is required.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
-                "OpenRouter model is required.");
+                "OpenRouter Model is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Endpoint),
+                "OpenRouter Endpoint is required.");
 
         services.TryAddSingleton<OpenRouterChatClientFactory>();
 
@@ -70,10 +75,10 @@ public static class OpenRouterServiceCollectionExtensions
                 .AsIChatClient();
         });
 
-        services.AddSingleton<ChatClientFactoryRegistration>(sp =>
-            new ChatClientFactoryRegistration(
-                "OpenRouter",
-                sp.GetRequiredService<OpenRouterChatClientFactory>()));
+        if (!services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ChatClientFactoryRegistration) &&
+                ReferenceEquals(descriptor.ImplementationFactory, FactoryRegistration)))
+            services.AddSingleton(FactoryRegistration);
 
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<
