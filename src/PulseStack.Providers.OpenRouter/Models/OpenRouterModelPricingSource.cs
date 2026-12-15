@@ -28,6 +28,12 @@ public sealed class OpenRouterModelPricingSource(
 
     public string Provider => "OpenRouter";
 
+    public bool IsRefreshEnabled =>
+        _options.Pricing.Mode == ModelPricingMode.Automatic ||
+        _options.AvailableModels.Any(model =>
+            !string.IsNullOrWhiteSpace(model) &&
+            !string.Equals(model, _options.Model, StringComparison.OrdinalIgnoreCase));
+
     public async Task<IReadOnlyCollection<ModelPricing>> GetPricingAsync(
         CancellationToken cancellationToken = default)
     {
