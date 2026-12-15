@@ -8,7 +8,7 @@ public sealed class AICost
     /// <summary>True when contributions cannot be combined into one currency.</summary>
     public bool HasCurrencyConflict { get; init; }
 
-    /// <summary>The monetary total, or null when currencies cannot be combined.</summary>
+    /// <summary>The monetary total, or null when currencies cannot be combined or the total exceeds decimal capacity.</summary>
     public decimal? MonetaryTotal
     {
         get
@@ -39,7 +39,7 @@ public sealed class AICost
     /// <summary>Provider-reported total, when available independently of the token cost breakdown.</summary>
     public decimal? ReportedTotalCost { get; init; }
 
-    /// <summary>Returns the monetary total, or null for incompatible currencies.</summary>
+    /// <summary>Returns the monetary total, or null for incompatible currencies or arithmetic overflow.</summary>
     public decimal? TotalCost => MonetaryTotal;
 
     public string Currency { get; init; }
