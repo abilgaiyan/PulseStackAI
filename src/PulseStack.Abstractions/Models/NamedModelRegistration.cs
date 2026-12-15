@@ -6,7 +6,13 @@ namespace PulseStack.Abstractions.Models;
 public sealed record NamedModelRegistration
 {
     public NamedModelRegistration(string name, string provider, string model)
+        : this(name, provider, model, new ModelExecutionSettings())
     {
+    }
+
+    public NamedModelRegistration(string name, string provider, string model, ModelExecutionSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -14,6 +20,7 @@ public sealed record NamedModelRegistration
         Name = name;
         Provider = provider;
         Model = model;
+        Settings = settings;
     }
 
     public string Name { get; }
@@ -21,4 +28,6 @@ public sealed record NamedModelRegistration
     public string Provider { get; }
 
     public string Model { get; }
+
+    public ModelExecutionSettings Settings { get; }
 }

@@ -22,6 +22,7 @@ public sealed class OllamaOptions
         ArgumentNullException.ThrowIfNull(configure);
         var options = new NamedModelOptions();
         configure(options);
-        _namedModels.Add(new NamedModelRegistration(name, "Ollama", options.Id));
+        _namedModels.Add(new NamedModelRegistration(name, "Ollama", options.Id,
+            new ModelExecutionSettings(options.Temperature, options.MaxOutputTokens)));
     }
 }
