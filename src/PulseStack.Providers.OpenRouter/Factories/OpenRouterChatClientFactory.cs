@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.Extensions.AI;
+using PulseStack.Abstractions.Models;
 using Microsoft.Extensions.Options;
 using OpenAI;
 using PulseStack.Abstractions.Chat;
@@ -7,7 +9,7 @@ using PulseStack.Providers.OpenRouter.Options;
 namespace PulseStack.Providers.OpenRouter.Factories;
 
 public sealed class OpenRouterChatClientFactory
-    : IChatClientFactory
+    : IConfiguredChatClientFactory
 {
     private readonly OpenRouterOptions _options;
 
@@ -15,6 +17,26 @@ public sealed class OpenRouterChatClientFactory
         IOptions<OpenRouterOptions> options)
     {
         _options = options.Value;
+    }
+
+    public IChatClient Create(string model, ProviderModelConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (!string.Equals(configuration.Provider, "OpenRouter", StringComparison.Ordinal)
+            || configuration.Version != 1)
+            throw new NotSupportedException("Unsupported OpenRouter model configuration owner or version.");
+
+        using var document = JsonDocument.Parse(configuration.Payload);
+        var properties = document.RootElement.EnumerateObject();
+        if (!properties.MoveNext())
+            throw new ArgumentException("OpenRouter routing configuration is empty.", nameof(configuration));
+        var property = properties.Current;
+        if (!property.NameEquals("allowFallbacks")
+            || property.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+            || properties.MoveNext())
+            throw new ArgumentException("Unsupported OpenRouter routing configuration.", nameof(configuration));
+
+        return new OpenRouterRoutingChatClient(Create(model), property.Value.GetBoolean());
     }
 
     public IChatClient Create(string model)
