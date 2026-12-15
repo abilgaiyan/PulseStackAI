@@ -1,7 +1,7 @@
 using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Abstractions.Runtime.Costing;
 using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Agents.Runtime.Usage;
-using PulseStack.Showcase.Infrastructure;
 using PulseStack.Showcase.Shared;
 
 namespace PulseStack.Showcase.Scenarios;
@@ -33,13 +33,10 @@ internal static class UsageAndCostScenario
                     }
                 ]);
 
-        var pricingCatalog =
-            new StaticModelPricingCatalog();
+        var options = new ModelPricingOptions();
+        options.UseConfigured(1.25m, 5m);
 
-        var pricing =
-            pricingCatalog.GetPricing(
-                usage.Provider,
-                usage.Model);
+        var pricing = options.GetConfiguredPricing(usage.Provider, usage.Model);
 
         Console.WriteLine(
             "Mocked runtime usage was aggregated from agent execution results.");
@@ -87,6 +84,16 @@ internal static class UsageAndCostScenario
         Console.WriteLine();
         Console.WriteLine(
             "Pricing is showcase-only demonstration data.");
+
+        options.Disable();
+        Console.WriteLine();
+        Console.WriteLine("Disabled estimation (no reported cost):");
+        ExecutionSummaryPrinter.PrintCost(null);
+
+        options.UseAutomatic();
+        Console.WriteLine();
+        Console.WriteLine("Automatic mode requires an explicit application pricing refresh.");
+        Console.WriteLine("This offline scenario does not contact a provider.");
 
         return Task.CompletedTask;
     }
