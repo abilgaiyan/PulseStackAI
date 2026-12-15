@@ -25,11 +25,27 @@ public static class OpenRouterServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        services.Configure<OpenRouterOptions>(options =>
+        return services.UseOpenRouter(options =>
         {
             options.ApiKey = apiKey;
             options.Model = model;
         });
+    }
+
+    /// <summary>Registers OpenRouter with application-defined provider options.</summary>
+    public static IServiceCollection UseOpenRouter(
+        this IServiceCollection services,
+        Action<OpenRouterOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.AddOptions<OpenRouterOptions>()
+            .Configure(configure)
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
+                "OpenRouter API key is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
+                "OpenRouter model is required.");
 
         services.TryAddSingleton<OpenRouterChatClientFactory>();
 
