@@ -89,6 +89,48 @@ public sealed class ModelPricingRefresherTests
         Assert.False(called);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_refresh_preserves_last_successful_snapshot(bool invalid)
+    {
+        var cache = new ModelPricingSnapshotCache();
+        var refresher = new ModelPricingRefresher(cache);
+        var old = Price("one", 1m);
+        Assert.Null(cache.GetSnapshotPublishedAt("one"));
+        await refresher.RefreshAsync(new Source("one",
+            _ => Task.FromResult<IReadOnlyCollection<ModelPricing>>([old])));
+        var published = cache.GetSnapshotPublishedAt("ONE");
+        Assert.NotNull(published);
+
+        var source = new Source("one", _ => invalid
+            ? Task.FromResult<IReadOnlyCollection<ModelPricing>>([Price("other", 2m)])
+            : Task.FromException<IReadOnlyCollection<ModelPricing>>(new HttpRequestException("offline")));
+        if (invalid)
+            await Assert.ThrowsAsync<ArgumentException>(() => refresher.RefreshAsync(source));
+        else
+            await Assert.ThrowsAsync<HttpRequestException>(() => refresher.RefreshAsync(source));
+
+        Assert.Same(old, cache.GetPricing("one", "model"));
+        Assert.Equal(published, cache.GetSnapshotPublishedAt("one"));
+        await refresher.RefreshAsync(new Source("one",
+            _ => Task.FromResult<IReadOnlyCollection<ModelPricing>>([])));
+        Assert.Null(cache.GetPricing("one", "model"));
+        Assert.NotNull(cache.GetSnapshotPublishedAt("one"));
+    }
+
+    [Fact]
+    public async Task Initial_failure_leaves_pricing_unknown()
+    {
+        var cache = new ModelPricingSnapshotCache();
+        var refresher = new ModelPricingRefresher(cache);
+        await Assert.ThrowsAsync<HttpRequestException>(() => refresher.RefreshAsync(
+            new Source("one", _ => Task.FromException<IReadOnlyCollection<ModelPricing>>(
+                new HttpRequestException("offline")))));
+        Assert.Null(cache.GetPricing("one", "model"));
+        Assert.Null(cache.GetSnapshotPublishedAt("one"));
+    }
+
     private static ModelPricing Price(string provider, decimal rate) => new()
     {
         Provider = provider, Model = "model", InputPricePerMillionTokens = rate
