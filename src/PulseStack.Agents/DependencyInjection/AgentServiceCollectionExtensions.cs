@@ -33,7 +33,8 @@ public static class AgentServiceCollectionExtensions
         services.TryAddSingleton<IModelPricingProvider>(sp =>
             new ConfiguredFirstModelPricingProvider(
                 sp.GetRequiredService<ModelPricingSnapshotCache>(),
-                sp.GetService<IModelPricingCatalog>()));
+                sp.GetService<IModelPricingCatalog>(),
+                sp.GetServices<IModelPricingPolicy>()));
 
         services.TryAddSingleton<IRuntimeEventDispatcher,
                                  RuntimeEventDispatcher>();
