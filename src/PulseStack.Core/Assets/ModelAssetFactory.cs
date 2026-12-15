@@ -26,10 +26,17 @@ public sealed class ModelAssetFactory
         });
     }
 
+    /// <summary>Creates an explicitly identified configuration, even when all settings are unspecified.</summary>
+    public ModelAsset CreateConfiguration(AssetId id, ModelAssetOptions options) =>
+        CreateCore(id, options, configurationIdentity: true);
+
     public ModelAsset Create(ModelAssetOptions options) =>
         Create(AssetId.New(), options);
 
-    public ModelAsset Create(AssetId id, ModelAssetOptions options)
+    public ModelAsset Create(AssetId id, ModelAssetOptions options) =>
+        CreateCore(id, options, configurationIdentity: false);
+
+    private ModelAsset CreateCore(AssetId id, ModelAssetOptions options, bool configurationIdentity)
     {
         id.EnsureValid();
         ArgumentNullException.ThrowIfNull(options);
@@ -45,7 +52,7 @@ public sealed class ModelAssetFactory
 
         return new ModelAsset(
             id,
-            new AssetUrn(options.Settings.Temperature.HasValue || options.Settings.MaxOutputTokens.HasValue
+            new AssetUrn(configurationIdentity || options.Settings.Temperature.HasValue || options.Settings.MaxOutputTokens.HasValue
                 ? $"urn:pulsestack:model:configuration:{id.Value:D}"
                 : $"urn:pulsestack:model:{options.Provider}:{options.Model}"),
             options);
