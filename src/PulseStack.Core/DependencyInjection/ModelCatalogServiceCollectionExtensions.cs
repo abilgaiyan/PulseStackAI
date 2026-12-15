@@ -20,6 +20,9 @@ public static class ModelCatalogServiceCollectionExtensions
             return new ModelCatalog(sources);
         });
 
+        services.TryAddSingleton<INamedModelCatalog>(sp =>
+            new NamedModelCatalog(sp.GetServices<NamedModelRegistration>()));
+
         return services;
     }
 }
