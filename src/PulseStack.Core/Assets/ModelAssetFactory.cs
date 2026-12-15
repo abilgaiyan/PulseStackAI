@@ -20,7 +20,10 @@ public sealed class ModelAssetFactory
         id.EnsureValid();
         ArgumentNullException.ThrowIfNull(catalog);
         var registration = catalog.Resolve(name);
-        return Create(id, new ModelAssetOptions(registration.Provider, registration.Model));
+        return Create(id, new ModelAssetOptions(registration.Provider, registration.Model)
+        {
+            Settings = registration.Settings
+        });
     }
 
     public ModelAsset Create(ModelAssetOptions options) =>
@@ -42,7 +45,9 @@ public sealed class ModelAssetFactory
 
         return new ModelAsset(
             id,
-            new AssetUrn($"urn:pulsestack:model:{options.Provider}:{options.Model}"),
+            new AssetUrn(options.Settings.Temperature.HasValue || options.Settings.MaxOutputTokens.HasValue
+                ? $"urn:pulsestack:model:configuration:{id.Value:D}"
+                : $"urn:pulsestack:model:{options.Provider}:{options.Model}"),
             options);
     }
 }
