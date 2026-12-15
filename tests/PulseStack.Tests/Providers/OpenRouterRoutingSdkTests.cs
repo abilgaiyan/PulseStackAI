@@ -118,6 +118,45 @@ public sealed class OpenRouterRoutingSdkTests
         Assert.Equal(4, handler.Bodies.Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Production_factory_applies_configuration_to_requests(bool routing)
+    {
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        var factory = new PulseStack.Providers.OpenRouter.Factories.OpenRouterChatClientFactory(
+            Microsoft.Extensions.Options.Options.Create(new PulseStack.Providers.OpenRouter.Options.OpenRouterOptions
+            {
+                ApiKey = "offline-test-key",
+                Endpoint = "https://offline.invalid/api/v1"
+            }), new HttpClientPipelineTransport(http));
+        var configuration = new PulseStack.Abstractions.Models.ProviderModelConfiguration(
+            "OpenRouter", 1, routing ? """{"allowFallbacks":true}""" : """{"allowFallbacks":false}""");
+        using var client = factory.Create("openai/test-model", configuration);
+        using var legacy = factory.Create("openai/test-model");
+        var options = new ChatOptions { Temperature = 0.3f, MaxOutputTokens = 1024 };
+        var messages = new[] { new Microsoft.Extensions.AI.ChatMessage(ChatRole.User, "test") };
+        Assert.Equal("answer", (await client.GetResponseAsync(messages, options)).Text);
+        var answer = new StringBuilder();
+        await foreach (var update in client.GetStreamingResponseAsync(messages, options))
+            answer.Append(update.Text);
+        Assert.Equal("answer", answer.ToString());
+        Assert.Equal("answer", (await legacy.GetResponseAsync(messages, options)).Text);
+        Assert.Null(options.RawRepresentationFactory);
+        Assert.Equal(3, handler.Bodies.Count);
+        for (var i = 0; i < 3; i++)
+        {
+            using var document = JsonDocument.Parse(handler.Bodies[i]);
+            var root = document.RootElement;
+            Assert.Equal(0.3f, root.GetProperty("temperature").GetSingle());
+            if (i < 2)
+                Assert.Equal(routing, root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+            else
+                Assert.False(root.TryGetProperty("provider", out _));
+        }
+    }
+
     private sealed class CaptureHandler : HttpMessageHandler
     {
         public List<string> Bodies { get; } = new();
