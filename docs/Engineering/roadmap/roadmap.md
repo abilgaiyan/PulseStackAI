@@ -446,7 +446,7 @@ OpenRouter discovery, snapshot refresh and aggregate accounting. See the
 [execution accounting guide](../../guides/execution-accounting.md).
 Feature-branch CI is not a public release or main integration claim.
 
-F03.4 establishes typed OpenRouter routing authoring, immutable provider-owned configuration, canonical persistence, configured-client realization, ordinary and streaming requests, concurrent isolation and ordinary agent tool-loop accounting. See the [named model guide](../../guides/named-models.md#provider-specific-model-configuration). Separate-process restart evidence and final integration remain outstanding. Other provider-specific settings are deferred; existing common settings remain supported.
+F03.4 establishes typed OpenRouter routing authoring, immutable provider-owned configuration, canonical persistence, configured-client realization, ordinary and streaming requests, concurrent isolation and ordinary agent tool-loop accounting. See the [named model guide](../../guides/named-models.md#provider-specific-model-configuration). Separate-process restart and offline SDK execution are verified (feature CI #126); final integration remains outstanding. Other provider-specific settings are deferred; existing common settings remain supported.
 
 ---
 
