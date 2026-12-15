@@ -28,6 +28,21 @@ jobs:
       - name: Verify and produce development packages
         shell: pwsh
         run: ./scripts/Pack-Packages.ps1 -ProductionKind Development
+      - name: Verify provider configuration across separate test processes
+        shell: pwsh
+        run: |
+          $env:PULSESTACK_ROUTING_RESTART_PATH = Join-Path $env:RUNNER_TEMP 'routing-restart.json'
+          try {
+            foreach ($phase in @('prepare', 'restore')) {
+              $env:PULSESTACK_ROUTING_RESTART_PHASE = $phase
+              dotnet test tests/PulseStack.Tests/PulseStack.Tests.csproj --configuration Release --filter FullyQualifiedName~Provider_configuration_restart_probe
+              if ($LASTEXITCODE -ne 0) { throw "Restart probe failed: $phase" }
+              if (-not (Test-Path $env:PULSESTACK_ROUTING_RESTART_PATH)) { throw 'Restart evidence missing' }
+            }
+          } finally {
+            Remove-Item Env:PULSESTACK_ROUTING_RESTART_PHASE -ErrorAction SilentlyContinue
+            Remove-Item Env:PULSESTACK_ROUTING_RESTART_PATH -ErrorAction SilentlyContinue
+          }
       - name: Upload verified development packages
         uses: actions/upload-artifact@v4
         with:
