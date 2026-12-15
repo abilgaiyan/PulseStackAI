@@ -286,6 +286,33 @@ public sealed class OpenRouterRoutingSdkTests
         }
     }
 
+    [Fact]
+    public async Task Configured_client_rejects_caller_owned_native_options_before_transport()
+    {
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        var factory = new OpenRouterChatClientFactory(
+            Microsoft.Extensions.Options.Options.Create(new OpenRouterOptions
+            {
+                ApiKey = "offline-test-key",
+                Endpoint = "https://offline.invalid/api/v1"
+            }), new HttpClientPipelineTransport(http));
+        using var client = factory.Create("openai/test-model",
+            new ProviderModelConfiguration("OpenRouter", 1, """{"allowFallbacks":false}"""));
+        var native = new ChatCompletionOptions();
+        var options = new ChatOptions { RawRepresentationFactory = _ => native };
+        var messages = new[] { new Microsoft.Extensions.AI.ChatMessage(ChatRole.User, "test") };
+        await Assert.ThrowsAsync<NotSupportedException>(async () =>
+            await client.GetResponseAsync(messages, options));
+        await Assert.ThrowsAsync<NotSupportedException>(async () =>
+        {
+            await foreach (var update in client.GetStreamingResponseAsync(messages, options))
+                _ = update;
+        });
+        Assert.Empty(handler.Bodies);
+        Assert.NotNull(options.RawRepresentationFactory);
+    }
+
     private sealed class OfflineResolver(IChatClientFactory factory) : IProviderResolver
     {
         public IChatClientFactory Resolve(string provider)
