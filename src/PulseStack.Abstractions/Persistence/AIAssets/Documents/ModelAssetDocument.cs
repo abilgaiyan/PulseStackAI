@@ -1,3 +1,4 @@
+using PulseStack.Abstractions.Models;
 using PulseStack.Abstractions.Persistence.AIAssets.Schema;
 
 namespace PulseStack.Abstractions.Persistence.AIAssets.Documents;
@@ -24,6 +25,14 @@ public sealed record ModelAssetDocument : AIAssetDocument
     {
         Provider = provider;
         Model = model;
+    }
+
+    private readonly ModelExecutionSettings _settings = new();
+
+    public ModelExecutionSettings Settings
+    {
+        get => _settings;
+        init => _settings = value ?? throw new ArgumentNullException(nameof(value));
     }
 
     public string Provider { get; }

@@ -1,3 +1,4 @@
+using PulseStack.Abstractions.Models;
 using System.Text.Json;
 using PulseStack.Abstractions.Persistence.AIAssets.Documents;
 using PulseStack.Abstractions.Persistence.AIAssets.Documents.Workflows;
@@ -30,13 +31,34 @@ internal static class AIAssetDocumentJsonReader
             AIAssetDocumentType.Prompt => new PromptAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle,
                 ReadNullableString(root, "systemInstructions")!, common.References, common.Dependencies),
             AIAssetDocumentType.Model => new ModelAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle,
-                ReadNullableString(root, "provider")!, ReadNullableString(root, "model")!, common.References, common.Dependencies),
+                ReadNullableString(root, "provider")!, ReadNullableString(root, "model")!, common.References, common.Dependencies) { Settings = ReadModelSettings(root) },
             AIAssetDocumentType.Tool => new ToolAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle, common.References, common.Dependencies),
             AIAssetDocumentType.Knowledge => new KnowledgeAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle, common.References, common.Dependencies),
             AIAssetDocumentType.Memory => new MemoryAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle, common.References, common.Dependencies),
             AIAssetDocumentType.Policy => new PolicyAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle, common.References, common.Dependencies),
             _ => throw Codec(AIAssetDocumentCodecFailureReason.UnsupportedDocumentType, "The root document type is unsupported.")
         };
+    }
+
+    private static ModelExecutionSettings ReadModelSettings(JsonElement root)
+    {
+        if (!root.TryGetProperty("settings", out var settings)) return new();
+        EnsureObject(settings, "settings", ["maxOutputTokens", "temperature"], []);
+        float? temperature = null;
+        int? tokens = null;
+        if (settings.TryGetProperty("temperature", out var t))
+        {
+            if (t.ValueKind != JsonValueKind.Number || !t.TryGetSingle(out var value) || !float.IsFinite(value) || value < 0)
+                throw Codec(AIAssetDocumentCodecFailureReason.InvalidScalarToken, "Invalid model temperature.", "temperature");
+            temperature = value;
+        }
+        if (settings.TryGetProperty("maxOutputTokens", out var m))
+        {
+            if (m.ValueKind != JsonValueKind.Number || !m.TryGetInt32(out var value) || value <= 0)
+                throw Codec(AIAssetDocumentCodecFailureReason.InvalidScalarToken, "Invalid model output token limit.", "maxOutputTokens");
+            tokens = value;
+        }
+        return new ModelExecutionSettings(temperature, tokens);
     }
 
     private static Common ReadCommon(JsonElement root) => new(

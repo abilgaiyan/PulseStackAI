@@ -30,6 +30,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
     private readonly ToolExecutionLoop? _toolExecutionLoop;
     private readonly string? _instructions;
     private readonly float? _temperature;
+    private readonly int? _maxOutputTokens;
     private readonly IToolRegistry? _tools;
     private readonly IConversationMemory? _memory;
     private readonly string? _model;
@@ -85,9 +86,11 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         KnowledgeExecutionOptions? knowledgeOptions = null,
         ExecutionCostResolver? costResolver = null,
         string? provider = null,
-        IEnumerable<IReportedCostExtractor>? reportedCostExtractors = null)
+        IEnumerable<IReportedCostExtractor>? reportedCostExtractors = null,
+        int? maxOutputTokens = null)
     {
         _reportedCostExtractors = reportedCostExtractors?.ToArray() ?? [];
+        _maxOutputTokens = maxOutputTokens;
         _provider = provider;
         _costResolver = costResolver ?? _costResolver;
         _client = client ?? throw new ArgumentNullException(nameof(client));
@@ -793,7 +796,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
     private ChatOptions BuildChatOptions()
     {
-        var options = new ChatOptions();
+        var options = new ChatOptions { MaxOutputTokens = _maxOutputTokens };
 
         if (_temperature.HasValue)
         {

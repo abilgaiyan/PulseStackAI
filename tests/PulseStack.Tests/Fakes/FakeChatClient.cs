@@ -6,6 +6,8 @@ internal sealed class FakeChatClient : IChatClient
 {
     private readonly Queue<ChatResponse> _responses;
 
+    public List<(float? Temperature, int? MaxOutputTokens)> Requests { get; } = [];
+
     public FakeChatClient(IEnumerable<string> responses)
     {
         _responses = new Queue<ChatResponse>(
@@ -26,6 +28,7 @@ internal sealed class FakeChatClient : IChatClient
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        Requests.Add((options?.Temperature, options?.MaxOutputTokens));
         return Task.FromResult(
             _responses.Dequeue());
     }
@@ -36,6 +39,7 @@ internal sealed class FakeChatClient : IChatClient
     [System.Runtime.CompilerServices.EnumeratorCancellation]
     CancellationToken cancellationToken = default)
     {
+        Requests.Add((options?.Temperature, options?.MaxOutputTokens));
         while (_responses.Count > 0)
         {
             yield return new ChatResponseUpdate(ChatRole.Assistant, _responses.Dequeue().Text);

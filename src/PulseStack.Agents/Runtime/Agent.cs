@@ -43,7 +43,7 @@ internal sealed class Agent :
             composition.ChatClient,
             binding.ToolExecutor,
             composition.Prompt?.SystemInstructions,
-            binding.Temperature,
+            binding.Temperature ?? composition.Model.Options.Settings.Temperature,
             binding.Tools,
             binding.Memory,
             composition.Model.Options.Model,
@@ -53,7 +53,8 @@ internal sealed class Agent :
             knowledgeOptions: knowledgeOptions,
             costResolver: costResolver,
             provider: composition.Model.Options.Provider,
-            reportedCostExtractors: reportedCostExtractors);
+            reportedCostExtractors: reportedCostExtractors,
+            maxOutputTokens: composition.Model.Options.Settings.MaxOutputTokens);
     }
 
     public Task<AgentResponse> RunAsync(

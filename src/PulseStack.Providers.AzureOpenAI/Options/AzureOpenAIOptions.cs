@@ -20,6 +20,7 @@ public sealed class AzureOpenAIOptions
         ArgumentNullException.ThrowIfNull(configure);
         var options = new NamedModelOptions();
         configure(options);
-        _namedModels.Add(new NamedModelRegistration(name, "AzureOpenAI", options.Id));
+        _namedModels.Add(new NamedModelRegistration(name, "AzureOpenAI", options.Id,
+            new ModelExecutionSettings(options.Temperature, options.MaxOutputTokens)));
     }
 }

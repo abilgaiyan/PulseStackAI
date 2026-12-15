@@ -4,4 +4,8 @@ namespace PulseStack.Abstractions.Models;
 public sealed class NamedModelOptions
 {
     public string Id { get; set; } = string.Empty;
+
+    public float? Temperature { get; set; }
+
+    public int? MaxOutputTokens { get; set; }
 }

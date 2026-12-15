@@ -179,10 +179,14 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
         Assert.False(cost.IsPartial);
     }
 
-    [Fact]
-    public async Task Named_model_document_roundtrip_executes_without_alias_registration()
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0f, 1024)]
+    [InlineData(0.3f, 4096)]
+    public async Task Named_model_document_roundtrip_executes_without_alias_registration(float? temperature, int? tokens)
     {
-        using var http = new HttpClient(new CompletionHandler());
+        using var handler = new CompletionHandler();
+        using var http = new HttpClient(handler);
         var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
             new OpenAIClientOptions
             {
@@ -195,13 +199,19 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
         authoring.UseOpenRouter(options =>
         {
             options.ApiKey = "offline-test-key";
-            options.AddModel("research", model => model.Id = "openai/test-model");
+            options.AddModel("research", model =>
+            {
+                model.Id = "openai/test-model";
+                model.Temperature = temperature;
+                model.MaxOutputTokens = tokens;
+            });
         });
         using var authoringProvider = authoring.BuildServiceProvider();
         var authored = authoringProvider.GetRequiredService<ModelAssetFactory>().CreateNamed(
             AssetId.New(), "research", authoringProvider.GetRequiredService<INamedModelCatalog>());
         var mapper = new PulseStack.Core.Persistence.AIAssets.Mapping.AIAssetDocumentMapper();
-        var model = Assert.IsType<ModelAsset>(mapper.FromDocument(mapper.ToDocument(authored)));
+        var codec = new PulseStack.Abstractions.Persistence.AIAssets.Serialization.AIAssetDocumentCodec();
+        var model = Assert.IsType<ModelAsset>(mapper.FromDocument(codec.Deserialize(codec.Serialize(mapper.ToDocument(authored)))));
         Assert.Equal(authored.Id, model.Id);
         Assert.Equal(authored.Urn, model.Urn);
         Assert.Equal(authored.Version, model.Version);
@@ -226,6 +236,25 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
         });
         var agent = await composer.ComposeAsync(definition);
         var result = await agent.RunAsync("test");
+
+        using var request = System.Text.Json.JsonDocument.Parse(Assert.IsType<string>(handler.RequestBody));
+        var root = request.RootElement;
+        if (temperature.HasValue)
+            Assert.Equal(temperature.Value, root.GetProperty("temperature").GetSingle());
+        else
+            Assert.False(root.TryGetProperty("temperature", out _));
+        if (tokens.HasValue)
+        {
+            var hasLimit = root.TryGetProperty("max_completion_tokens", out var limit)
+                || root.TryGetProperty("max_tokens", out limit);
+            Assert.True(hasLimit);
+            Assert.Equal(tokens.Value, limit.GetInt32());
+        }
+        else
+        {
+            Assert.False(root.TryGetProperty("max_completion_tokens", out _));
+            Assert.False(root.TryGetProperty("max_tokens", out _));
+        }
 
         Assert.Equal("answer", result.Text);
         var usage = Assert.IsType<AIUsage>(result.Usage);
@@ -359,11 +388,14 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
 
     private sealed class CompletionHandler(string? wireCost = "0.0025") : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(
+        public string? RequestBody { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("""
                     {
@@ -385,7 +417,7 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
                     }
                     """.Replace("COST_FIELD", wireCost is null ? string.Empty : ", \"cost\": " + wireCost,
                     StringComparison.Ordinal), Encoding.UTF8, "application/json")
-            });
+            };
         }
     }
 }

@@ -434,7 +434,7 @@ The following delivery sequence extends the existing architecture rather than re
 | F02.1 — Execution duration | Integrated |
 | F02.2 — Token usage | Integrated |
 | F02.3 — Execution cost | Integrated (PR #72; main CI passed) |
-| F03 — Provider plugins and model configuration | In progress — F03.1 integrated; F03.2 named models pending integration |
+| F03 — Provider plugins and model configuration | In progress — F03.1 and F03.2 integrated; F03.3 execution settings verified on feature branch, integration pending |
 | F04 — Developer testing support | Planned |
 | F05 — Application preparation | Planned |
 | F06–F10 — Code-first facade, identity, evolution, examples and preview consumption | Planned |

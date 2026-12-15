@@ -18,6 +18,7 @@ public sealed class OpenAIOptions
         ArgumentNullException.ThrowIfNull(configure);
         var options = new NamedModelOptions();
         configure(options);
-        _namedModels.Add(new NamedModelRegistration(name, "OpenAI", options.Id));
+        _namedModels.Add(new NamedModelRegistration(name, "OpenAI", options.Id,
+            new ModelExecutionSettings(options.Temperature, options.MaxOutputTokens)));
     }
 }
