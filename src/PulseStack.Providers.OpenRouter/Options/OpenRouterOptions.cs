@@ -1,3 +1,5 @@
+using PulseStack.Abstractions.Runtime.Costing;
+
 namespace PulseStack.Providers.OpenRouter.Options;
 
 public sealed class OpenRouterOptions
@@ -9,6 +11,8 @@ public sealed class OpenRouterOptions
 
     public string Endpoint { get; set; } =
         "https://openrouter.ai/api/v1";
+
+    public ModelPricingOptions Pricing { get; } = new();
 
     public IReadOnlyCollection<string> AvailableModels { get; set; } = [];
 }

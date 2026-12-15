@@ -5,6 +5,8 @@ using Microsoft.Extensions.Options;
 using OpenAI;
 using PulseStack.Abstractions.Chat;
 using PulseStack.Abstractions.Models;
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Abstractions.Runtime.Costing;
 using PulseStack.Providers.OpenRouter.Factories;
 using PulseStack.Providers.OpenRouter.Models;
 using PulseStack.Providers.OpenRouter.Options;
@@ -23,11 +25,27 @@ public static class OpenRouterServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        services.Configure<OpenRouterOptions>(options =>
+        return services.UseOpenRouter(options =>
         {
             options.ApiKey = apiKey;
             options.Model = model;
         });
+    }
+
+    /// <summary>Registers OpenRouter with application-defined provider options.</summary>
+    public static IServiceCollection UseOpenRouter(
+        this IServiceCollection services,
+        Action<OpenRouterOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.AddOptions<OpenRouterOptions>()
+            .Configure(configure)
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
+                "OpenRouter API key is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
+                "OpenRouter model is required.");
 
         services.TryAddSingleton<OpenRouterChatClientFactory>();
 
@@ -61,6 +79,12 @@ public static class OpenRouterServiceCollectionExtensions
             ServiceDescriptor.Singleton<
                 IModelCatalogSource,
                 OpenRouterModelCatalogSource>());
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IReportedCostExtractor, OpenRouterReportedCostExtractor>());
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModelPricingSource, OpenRouterModelPricingSource>());
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModelPricingPolicy, OpenRouterModelPricingPolicy>());
 
         return services;
     }

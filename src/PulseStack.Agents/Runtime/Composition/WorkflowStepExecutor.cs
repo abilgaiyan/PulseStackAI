@@ -1,3 +1,4 @@
+using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Workflows;
 using PulseStack.Abstractions.Workflows.Steps;
@@ -40,11 +41,13 @@ internal sealed class WorkflowStepExecutor
             StepName = workflow.Name,
             Success = result.Success,
             Output = result.FinalOutput,
+            Cost = result.Cost ?? CostAggregator.Aggregate(result.Steps.Where(x => !x.IsSkipped).Select(x => x.Cost)),
+            IsSkipped = result.Cost is null && (result.Steps.Count > 0 || workflow.Steps.Count == 0) && result.Steps.All(x => x.IsSkipped),
             Usage = result.Usage ?? (
-                result.Steps.Any(x => x.Usage is not null)
+                result.Steps.Any(x => !x.IsSkipped && x.Usage is not null)
                     ? new UsageAggregator()
                         .Aggregate(
-                            result.Steps.Select(x => x.Usage))
+                            result.Steps.Where(x => !x.IsSkipped).Select(x => x.Usage))
                     : null)
         };
     }

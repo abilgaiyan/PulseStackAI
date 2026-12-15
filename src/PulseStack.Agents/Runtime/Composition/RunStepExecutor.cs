@@ -48,6 +48,7 @@ internal sealed class RunStepExecutor
             Success = result.Success,
             Output = result.Output,
             Usage = result.Usage,
+            Cost = result.Cost,
             Failures = result.Success ? [] : Array.AsReadOnly(new[]
             {
                 new StepFailure(runStep.Id, runStep.Name, "AgentExecutionFailed",

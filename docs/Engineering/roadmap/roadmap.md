@@ -424,6 +424,30 @@ MeridianWorks is external development-package consumption and application confor
 
 ---
 
+# Functionality-first developer roadmap
+
+The following delivery sequence extends the existing architecture rather than replacing it.
+
+| Track | Status |
+| --- | --- |
+| F01 — Failure diagnostics | Integrated |
+| F02.1 — Execution duration | Integrated |
+| F02.2 — Token usage | Integrated |
+| F02.3 — Execution cost | Feature branch implementation and documentation; cumulative review and integration pending |
+| F03 — Provider plugins and model configuration | Next after F02 closure |
+| F04 — Developer testing support | Planned |
+| F05 — Application preparation | Planned |
+| F06–F10 — Code-first facade, identity, evolution, examples and preview consumption | Planned |
+| F11–F15 — Labelled outputs, conditions, typed tools, structured I/O and streaming | Planned |
+| F16–F22 — Practical RAG, native function calling, memory, approval, policies, MCP and operations | Planned |
+
+F02.3 includes provider-reported cost, token-based estimation, explicit pricing modes,
+OpenRouter discovery, snapshot refresh and aggregate accounting. See the
+[execution accounting guide](../../guides/execution-accounting.md).
+Feature-branch CI is not a public release or main integration claim.
+
+---
+
 # Platform Capabilities
 
 These capabilities build upon the Asset Platform and Runtime Platform:

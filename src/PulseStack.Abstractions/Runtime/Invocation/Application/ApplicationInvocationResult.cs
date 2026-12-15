@@ -23,6 +23,9 @@ public sealed class ApplicationInvocationResult
 
     public AIUsage? Usage { get; }
 
+    /// <summary>Known workflow execution cost; null when unavailable.</summary>
+    public AICost? Cost { get; }
+
     public ApplicationInvocationResult(
         AssetReference project,
         AssetReference entryWorkflow,
@@ -41,6 +44,19 @@ public sealed class ApplicationInvocationResult
         IReadOnlyList<StepExecutionResult> steps,
         TimeSpan? duration,
         AIUsage? usage)
+        : this(project, entryWorkflow, success, finalOutput, steps, duration, usage, null)
+    {
+    }
+
+    public ApplicationInvocationResult(
+        AssetReference project,
+        AssetReference entryWorkflow,
+        bool success,
+        string finalOutput,
+        IReadOnlyList<StepExecutionResult> steps,
+        TimeSpan? duration,
+        AIUsage? usage,
+        AICost? cost)
     {
         ApplicationRealizationContract.EnsureValidReference(project, nameof(project));
         ApplicationRealizationContract.EnsureValidReference(entryWorkflow, nameof(entryWorkflow));
@@ -83,5 +99,6 @@ public sealed class ApplicationInvocationResult
         Steps = Array.AsReadOnly(snapshot);
         Duration = duration;
         Usage = usage;
+        Cost = cost;
     }
 }

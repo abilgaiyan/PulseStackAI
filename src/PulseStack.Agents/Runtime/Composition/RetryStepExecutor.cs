@@ -1,3 +1,4 @@
+using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Agents.Runtime.Usage;
@@ -30,6 +31,7 @@ internal sealed class RetryStepExecutor
 
         StepExecutionResult? lastResult = null;
         var usages = new List<AIUsage?>();
+        var costs = new List<AICost?>();
 
         for (var attempt = 1;
             attempt <= retryStep.MaxAttempts;
@@ -41,7 +43,10 @@ internal sealed class RetryStepExecutor
                     context,
                     cancellationToken);
 
-            usages.Add(lastResult.Usage);
+            if (!lastResult.IsSkipped)
+                usages.Add(lastResult.Usage);
+            if (!lastResult.IsSkipped)
+                costs.Add(lastResult.Cost);
 
             if (lastResult.Success)
             {
@@ -50,6 +55,8 @@ internal sealed class RetryStepExecutor
                     StepName = retryStep.Name,
                     Success = lastResult.Success,
                     Output = lastResult.Output,
+                    Cost = CostAggregator.Aggregate(costs),
+                    IsSkipped = costs.Count == 0,
                     Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null,
                     Failures = lastResult.Failures
                 };
@@ -61,6 +68,8 @@ internal sealed class RetryStepExecutor
             StepName = retryStep.Name,
             Success = lastResult!.Success,
             Output = lastResult.Output,
+            Cost = CostAggregator.Aggregate(costs),
+            IsSkipped = costs.Count == 0,
             Usage = usages.Any(x => x is not null) ? new UsageAggregator().Aggregate(usages) : null,
             Failures = lastResult.Failures
         };

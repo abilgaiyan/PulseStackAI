@@ -9,4 +9,6 @@ public sealed record AgentResponse
      public string? Model { get; init; }
 
     public AIUsage? Usage { get; init; }
+
+    public AICost? Cost { get; init; }
 }

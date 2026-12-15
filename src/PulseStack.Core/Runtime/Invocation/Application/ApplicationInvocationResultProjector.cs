@@ -51,6 +51,7 @@ internal static class ApplicationInvocationResultProjector
             executionResult.FinalOutput,
             steps,
             executionResult.Duration,
-            executionResult.Usage);
+            executionResult.Usage,
+            executionResult.Cost);
     }
 }

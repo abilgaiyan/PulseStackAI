@@ -66,6 +66,8 @@ internal sealed class SwitchStepExecutor
             Success = result?.Success ?? true,
             Output = result?.Output ?? context.CurrentOutput,
             Usage = result?.Usage,
+            Cost = result?.Cost,
+            IsSkipped = result?.IsSkipped ?? true,
             Failures = result?.Failures ?? []
         };
     }

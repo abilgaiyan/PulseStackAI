@@ -45,7 +45,8 @@ internal sealed class ConditionalStepExecutor
             return new StepExecutionResult
             {
                 StepName = conditional.Name,
-                Success = true
+                Success = true,
+                IsSkipped = true
             };
         }
 
@@ -61,6 +62,8 @@ internal sealed class ConditionalStepExecutor
             Success = result.Success,
             Output = result.Output,
             Usage = result.Usage,
+            Cost = result.Cost,
+            IsSkipped = result.IsSkipped,
             Failures = result.Failures
         };
     }

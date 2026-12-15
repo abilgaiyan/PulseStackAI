@@ -1,0 +1,332 @@
+using System.ClientModel;
+using System.ClientModel.Primitives;
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.AI;
+using OpenAI;
+using OpenAI.Chat;
+using Xunit;
+using PulseStack.Abstractions.Assets;
+using PulseStack.Abstractions.Chat;
+using PulseStack.Abstractions.Models;
+using PulseStack.Abstractions.Providers;
+using PulseStack.Abstractions.Runtime.Realization.Composition;
+using PulseStack.Agents.DependencyInjection;
+using PulseStack.Core.Assets;
+using PulseStack.Core.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
+using PulseStack.Providers.OpenRouter.DependencyInjection;
+using PulseStack.Agents.Runtime;
+using PulseStack.Agents.Runtime.Diagnostics;
+using PulseStack.Abstractions.Agents;
+using PulseStack.Core.Security;
+using PulseStack.Core.Tools;
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Providers.OpenRouter.Models;
+using Xunit.Abstractions;
+using PulseStack.Abstractions.Runtime.Costing;
+
+namespace PulseStack.Tests.Agents;
+
+public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
+{
+    [Fact]
+    public async Task Adapter_preserves_standard_usage_and_exposes_raw_response()
+    {
+        using var http = new HttpClient(new CompletionHandler());
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+
+        var response = await client.GetResponseAsync(
+            [new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, "test")]);
+
+        Assert.Equal("answer", response.Text);
+        Assert.NotNull(response.Usage);
+        Assert.Equal(5L, response.Usage.InputTokenCount);
+        Assert.Equal(2L, response.Usage.OutputTokenCount);
+        Assert.Equal(7L, response.Usage.TotalTokenCount);
+
+        output.WriteLine("Response raw representation: " +
+            (response.RawRepresentation?.GetType().FullName ?? "absent"));
+        if (response.RawRepresentation is ChatCompletion completion)
+        {
+            output.WriteLine("SDK wire representation: " +
+                ModelReaderWriter.Write(completion, ModelReaderWriterOptions.Json).ToString());
+        }
+    }
+
+    [Theory]
+    [InlineData("0.0025", "OpenRouter", "0.0025")]
+    [InlineData("0", "openrouter", "0")]
+    [InlineData("-1", "OpenRouter", null)]
+    [InlineData("null", "OpenRouter", null)]
+    [InlineData("\"invalid\"", "OpenRouter", null)]
+    [InlineData(null, "OpenRouter", null)]
+    [InlineData("0.0025", "OpenAI", null)]
+    public async Task Extractor_preserves_only_valid_openrouter_cost(
+        string? wireCost, string provider, string? expected)
+    {
+        using var http = new HttpClient(new CompletionHandler(wireCost));
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+        var response = await client.GetResponseAsync(
+            [new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, "test")]);
+
+        response.Usage = null;
+        var cost = new OpenRouterReportedCostExtractor().Extract(response,
+            new UsageExtractionContext { Provider = provider });
+
+        if (expected is null)
+        {
+            Assert.Null(cost);
+            return;
+        }
+
+        Assert.NotNull(cost);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
+    [Fact]
+    public async Task Registered_extractor_accounts_for_actual_sdk_response()
+    {
+        var services = new ServiceCollection();
+        services.UseOpenRouter("offline-test-key", "openai/test-model");
+        services.UseOpenRouter("offline-test-key", "openai/test-model");
+        using var provider = services.BuildServiceProvider();
+        var extractors = provider.GetServices<IReportedCostExtractor>().ToArray();
+        Assert.IsType<OpenRouterReportedCostExtractor>(Assert.Single(extractors));
+
+        using var http = new HttpClient(new CompletionHandler());
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, null,
+            null, "openai/test-model", null, new RuntimeEventDispatcher(),
+            provider: "OpenRouter", reportedCostExtractors: extractors);
+        var result = await runtime.RunAsync(new PipelineContext
+        {
+            Input = "test", CurrentOutput = "test"
+        });
+
+        Assert.Equal("answer", result.Text);
+        Assert.Equal(7L, Assert.IsType<AIUsage>(result.Usage).TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.0025m, cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
+    [Fact]
+    public async Task Composed_agent_receives_registered_extractor_automatically()
+    {
+        using var http = new HttpClient(new CompletionHandler());
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+        var model = new ModelAssetFactory(new OfflineModelCatalog()).Create(
+            new ModelAssetOptions("OpenRouter", "openai/test-model"));
+        var services = new ServiceCollection();
+        services.AddSingleton<IProviderResolver>(new OfflineProviderResolver(client));
+        services.AddSingleton<IAsset>(model);
+        services.AddPulseStack();
+        services.AddPulseStackAgents();
+        services.UseOpenRouter("offline-test-key", "openai/test-model");
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var composer = scope.ServiceProvider.GetRequiredService<IAgentComposer>();
+        var definition = new AgentDefinitionFactory().Create(new AgentDefinitionOptions
+        {
+            Name = "AccountingAgent",
+            Goal = "Verify provider accounting",
+            Role = "Test worker",
+            Model = new AssetReference(model.Type, model.Id, model.Urn, model.Version)
+        });
+        var agent = await composer.ComposeAsync(definition);
+        var result = await agent.RunAsync("test");
+
+        Assert.Equal("answer", result.Text);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal("OpenRouter", usage.Provider);
+        Assert.Equal(7L, usage.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.0025m, cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
+    [Theory]
+    [InlineData(ModelPricingMode.Automatic, null, "0.000009")]
+    [InlineData(ModelPricingMode.Configured, null, "0.000014")]
+    [InlineData(ModelPricingMode.Disabled, null, null)]
+    [InlineData(ModelPricingMode.Automatic, "0.0025", "0.0025")]
+    [InlineData(ModelPricingMode.Configured, "0.0025", "0.0025")]
+    [InlineData(ModelPricingMode.Disabled, "0", "0")]
+    public async Task Composed_agent_honors_pricing_configuration(
+        ModelPricingMode mode, string? wireCost, string? expected)
+    {
+        using var handler = new PricingHandler();
+        using var pricingHttp = new HttpClient(handler);
+        using var completionHttp = new HttpClient(new CompletionHandler(wireCost));
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(completionHttp)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+        var model = new ModelAssetFactory(new OfflineModelCatalog()).Create(
+            new ModelAssetOptions("OpenRouter", "openai/test-model"));
+        var services = new ServiceCollection();
+        services.AddSingleton(pricingHttp);
+        services.AddSingleton<IProviderResolver>(new OfflineProviderResolver(client));
+        services.AddSingleton<IAsset>(model);
+        services.AddPulseStack();
+        services.AddPulseStackAgents();
+        services.UseOpenRouter(options =>
+        {
+            options.ApiKey = "offline-test-key";
+            options.Model = "openai/test-model";
+            options.Endpoint = "https://openrouter.invalid/api/v1";
+            if (mode == ModelPricingMode.Configured)
+                options.Pricing.UseConfigured(2m, 2m);
+            else if (mode == ModelPricingMode.Disabled)
+                options.Pricing.Disable();
+        });
+
+        await using var provider = services.BuildServiceProvider();
+        await provider.RefreshModelPricingAsync();
+        var expectedCalls = mode == ModelPricingMode.Automatic ? 1 : 0;
+        Assert.Equal(expectedCalls, handler.Calls);
+        await using var scope = provider.CreateAsyncScope();
+        var composer = scope.ServiceProvider.GetRequiredService<IAgentComposer>();
+        var definition = new AgentDefinitionFactory().Create(new AgentDefinitionOptions
+        {
+            Name = "AccountingAgent",
+            Goal = "Verify provider accounting",
+            Role = "Test worker",
+            Model = new AssetReference(model.Type, model.Id, model.Urn, model.Version)
+        });
+        var agent = await composer.ComposeAsync(definition);
+        var result = await agent.RunAsync("test");
+
+        Assert.Equal("answer", result.Text);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal("OpenRouter", usage.Provider);
+        Assert.Equal(7L, usage.TotalTokens);
+        Assert.Equal(expectedCalls, handler.Calls);
+        if (expected is null)
+        {
+            Assert.Null(result.Cost);
+            return;
+        }
+
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            cost.TotalCost);
+        Assert.Equal(wireCost is null ? AICostSource.Estimated : AICostSource.ProviderReported,
+            cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
+    private sealed class PricingHandler : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Calls++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"data":[{"id":"openai/test-model","pricing":{"prompt":"0.000001","completion":"0.000002"}}]}""",
+                    Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    private sealed class OfflineModelCatalog : IModelCatalog
+    {
+        public IReadOnlyCollection<ProviderModelDescriptor> GetModels() =>
+            [new ProviderModelDescriptor("OpenRouter", "openai/test-model")];
+
+        public bool Contains(string provider, string model) =>
+            provider == "OpenRouter" && model == "openai/test-model";
+    }
+
+    private sealed class OfflineProviderResolver(IChatClient client) : IProviderResolver
+    {
+        public IChatClientFactory Resolve(string provider)
+        {
+            Assert.Equal("OpenRouter", provider);
+            return new OfflineClientFactory(client);
+        }
+    }
+
+    private sealed class OfflineClientFactory(IChatClient client) : IChatClientFactory
+    {
+        public IChatClient Create(string model)
+        {
+            Assert.Equal("openai/test-model", model);
+            return client;
+        }
+    }
+
+    private sealed class CompletionHandler(string? wireCost = "0.0025") : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {
+                      "id": "offline-completion",
+                      "object": "chat.completion",
+                      "created": 1700000000,
+                      "model": "openai/test-model",
+                      "choices": [{
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "answer"},
+                        "finish_reason": "stop"
+                      }],
+                      "usage": {
+                        "prompt_tokens": 5,
+                        "completion_tokens": 2,
+                        "total_tokens": 7
+                        COST_FIELD
+                      }
+                    }
+                    """.Replace("COST_FIELD", wireCost is null ? string.Empty : ", \"cost\": " + wireCost,
+                    StringComparison.Ordinal), Encoding.UTF8, "application/json")
+            });
+        }
+    }
+}

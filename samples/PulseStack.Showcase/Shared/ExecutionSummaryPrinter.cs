@@ -1,4 +1,5 @@
 using PulseStack.Abstractions.Runtime.Pipeline;
+using PulseStack.Abstractions.Runtime.Usage;
 
 namespace PulseStack.Showcase.Shared;
 
@@ -77,28 +78,10 @@ internal static class ExecutionSummaryPrinter
 
         Console.WriteLine();
 
-        if (result.TotalCost is not null)
-        {
-            Console.WriteLine();
-
-            Console.WriteLine(
-                "Execution Cost");
-
-            Console.WriteLine(
-                "--------------");
-
-            Console.WriteLine(
-                $"Prompt Cost       : {result.TotalCost.PromptCost:F6} USD");
-
-            Console.WriteLine(
-                $"Completion Cost   : {result.TotalCost.CompletionCost:F6} USD");
-
-            Console.WriteLine(
-                $"Total Cost        : {result.TotalCost.TotalCost:F6} USD");
-        }        
+        PrintCost(result.TotalCost);
 
         Console.WriteLine();
-        
+
         Console.WriteLine(
             "Tool Summary");
 
@@ -144,6 +127,34 @@ internal static class ExecutionSummaryPrinter
 
         Console.WriteLine(
             result.FinalOutput);
+    }
+
+    internal static void PrintCost(AICost? cost)
+    {
+        Console.WriteLine("Execution Cost");
+        Console.WriteLine("--------------");
+
+        if (cost is null)
+        {
+            Console.WriteLine("Cost information not available.");
+            return;
+        }
+
+        if (cost.HasCurrencyConflict)
+        {
+            Console.WriteLine("Total Cost        : Unavailable (incompatible currencies)");
+            return;
+        }
+
+        if (cost.TotalCost is decimal amount)
+            Console.WriteLine($"Total Cost        : {amount:F6} {cost.Currency}");
+        else if (cost.HasArithmeticOverflow)
+            Console.WriteLine("Total Cost        : Unavailable (arithmetic overflow)");
+        else
+            Console.WriteLine("Total Cost        : Unavailable");
+
+        Console.WriteLine($"Source            : {cost.Source}");
+        Console.WriteLine($"Coverage          : {(cost.IsPartial ? "Partial" : "Complete")}");
     }
 
     private static string FormatUsageValue(

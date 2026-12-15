@@ -1,11 +1,11 @@
 using Microsoft.Extensions.AI;
+using PulseStack.Agents.Runtime.Costing;
+using PulseStack.Agents.Runtime.Usage;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Agents.Runtime.Context;
 using PulseStack.Agents.Runtime.Diagnostics;
 using PulseStack.Agents.Runtime.Diagnostics.Events;
-using PulseStack.Abstractions.Runtime.Usage;
-using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Agents.Runtime.Tools;
 
 namespace PulseStack.Agents.Runtime;
@@ -95,10 +95,13 @@ internal sealed class PipelineRuntime
                 DateTimeOffset.UtcNow;
 
             var successfulAgents =
-                agents.Count - state.Errors.Count;
+                state.StoppedOnFailure
+                    ? state.Steps.Count(step => step.Success)
+                    : agents.Count - state.Errors.Count;
 
-            var status =
-                state.Errors.Count switch
+            var status = state.StoppedOnFailure
+                ? ExecutionStatus.Failed
+                : state.Errors.Count switch
                 {
                     0 => ExecutionStatus.Completed,
 
@@ -108,22 +111,7 @@ internal sealed class PipelineRuntime
                     _ => ExecutionStatus.Failed
                 };
 
-            var pricingProvider =
-                new DefaultModelPricingProvider();
-
-            AICost? cost = null;
-
-            if (pricingProvider.TryGetPricing(
-                    state.TotalUsage.Provider,
-                    state.TotalUsage.Model,
-                    out var pricing))
-            {
-                cost =
-                    new CostCalculator()
-                        .Calculate(
-                            state.TotalUsage,
-                            pricing);
-            }                
+            var cost = state.TotalCost;
 
             var result =
                 new PipelineExecutionResult
@@ -219,6 +207,12 @@ internal sealed class PipelineRuntime
                     }
                 ],
 
+                TotalUsage = new UsageAggregator().Aggregate(
+                    executionContext.CompletedAgents.Select(agent => agent.Usage).Append(null)),
+
+                TotalCost = CostAggregator.Aggregate(
+                    executionContext.CompletedAgents.Select(agent => agent.Cost).Append(null)),
+
                 ToolSummary =
                     new ToolExecutionAggregator()
                         .Aggregate(context.ToolResults),
@@ -265,6 +259,12 @@ internal sealed class PipelineRuntime
                         Exception = ex
                     }
                 ],
+
+                TotalUsage = new UsageAggregator().Aggregate(
+                    executionContext.CompletedAgents.Select(agent => agent.Usage).Append(null)),
+
+                TotalCost = CostAggregator.Aggregate(
+                    executionContext.CompletedAgents.Select(agent => agent.Cost).Append(null)),
 
                 ToolSummary =
                     new ToolExecutionAggregator()

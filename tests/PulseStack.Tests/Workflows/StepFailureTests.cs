@@ -26,6 +26,7 @@ public sealed class StepFailureTests
         var result = await executor.ExecuteAsync(step, new PipelineContext());
 
         Assert.Equal(success, result.Success);
+        Assert.Equal(0.01m, result.Cost!.TotalCost);
         if (success)
         {
             Assert.Empty(result.Failures);
@@ -73,6 +74,9 @@ public sealed class StepFailureTests
         var result = await selection.Executor.ExecuteAsync(selection.Step, new PipelineContext());
         Assert.False(result.Success);
         Assert.Equal(child.Id, Assert.Single(result.Failures).StepId);
+        Assert.NotNull(result.Cost);
+        Assert.False(result.Cost.IsPartial);
+        Assert.Equal(result.Usage!.TotalTokens / 7m * 0.01m, result.Cost.TotalCost);
     }
 
     [Fact]
@@ -99,6 +103,7 @@ public sealed class StepFailureTests
         Assert.Empty(result.Failures);
         Assert.Equal(2, runtime.Attempts);
         Assert.Equal(14L, result.Usage!.TotalTokens);
+        Assert.Equal(0.02m, result.Cost!.TotalCost);
     }
 
     [Fact]
@@ -120,6 +125,7 @@ public sealed class StepFailureTests
             new LoopStep("loop", _ => new object[] { 1, 2, 3 }, child), new PipelineContext());
         Assert.True(result.Success);
         Assert.Equal(21L, result.Usage!.TotalTokens);
+        Assert.Equal(0.03m, result.Cost!.TotalCost);
         Assert.False(result.Usage.IsPartial);
     }
 
@@ -145,6 +151,8 @@ public sealed class StepFailureTests
 
         Assert.Equal(success, result.Success);
         Assert.Equal(3, result.Steps.Count);
+        Assert.Equal(success ? 0.06m : 0.05m, result.Cost!.TotalCost);
+        Assert.False(result.Cost.IsPartial);
         Assert.Equal(result.Steps.Sum(x => x.Usage!.TotalTokens), result.Usage!.TotalTokens);
         Assert.Equal(success ? 7L : 14L, result.Steps[0].Usage!.TotalTokens);
         Assert.Equal(14L, result.Steps[2].Usage!.TotalTokens);
@@ -177,6 +185,8 @@ public sealed class StepFailureTests
         Assert.True(result.Success);
         Assert.Equal(14L, result.Usage!.TotalTokens);
         Assert.Same(Assert.Single(result.Steps).Usage, result.Usage);
+        Assert.Equal(0.02m, result.Cost!.TotalCost);
+        Assert.Same(result.Steps[0].Cost, result.Cost);
         Assert.NotNull(result.Steps[0].Duration);
         Assert.NotNull(result.Duration);
     }
@@ -196,6 +206,9 @@ public sealed class StepFailureTests
         Assert.True(result.Success);
         var step = Assert.Single(result.Steps);
         Assert.Null(step.Usage);
+        Assert.True(step.IsSkipped);
+        Assert.Null(step.Cost);
+        Assert.Null(result.Cost);
         Assert.Null(result.Usage);
         Assert.NotNull(step.Duration);
         Assert.Empty(step.Failures);
@@ -215,6 +228,8 @@ public sealed class StepFailureTests
         Assert.True(result.Success);
         Assert.Equal(7L, result.Usage!.TotalTokens);
         Assert.True(result.Usage.IsPartial);
+        Assert.Equal(0.01m, result.Cost!.TotalCost);
+        Assert.True(result.Cost.IsPartial);
     }
 
     [Fact]
@@ -238,6 +253,148 @@ public sealed class StepFailureTests
         var step = Assert.Single(result.Steps);
         Assert.True(step.Duration is { } elapsed && elapsed >= TimeSpan.Zero &&
             elapsed <= result.Duration!.Value);
+    }
+
+    [Theory]
+    [InlineData("empty-loop")]
+    [InlineData("unmatched-switch")]
+    [InlineData("empty-workflow")]
+    [InlineData("nested-skipped")]
+    [InlineData("default-switch")]
+    public async Task Workflow_accounts_for_only_executed_children(string scenario)
+    {
+        var child = new RunStep(new FakeAgent("child", "output"));
+        var run = new RunStepExecutor(new StubRuntime(true));
+        var resolver = new StepExecutorResolver([run]);
+        var conditional = new ConditionalStepExecutor(resolver);
+        var innerRuntime = new WorkflowRuntime([run, conditional], new RuntimeEventDispatcher());
+        IWorkflowStep selected = scenario switch
+        {
+            "empty-loop" => new LoopStep("empty", _ => Array.Empty<object>(), child),
+            "unmatched-switch" => new SwitchStep("switch", _ => "missing", [new SwitchCase("match", child)]),
+            "empty-workflow" => new Workflow("empty"),
+            "nested-skipped" => new Workflow("nested").Add(new ConditionalStep("skip", new AlwaysFalse(), child)),
+            _ => new SwitchStep("switch", _ => "missing", [], child)
+        };
+        var runtime = new WorkflowRuntime(
+            [run, new LoopStepExecutor(resolver), new SwitchStepExecutor(resolver),
+                new WorkflowStepExecutor(new Lazy<IWorkflowRuntime>(() => innerRuntime))],
+            new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(
+            new Workflow("outer").Add(child).Add(selected), new PipelineContext());
+
+        Assert.True(result.Success);
+        var skipped = scenario != "default-switch";
+        Assert.Equal(skipped, result.Steps[1].IsSkipped);
+        Assert.Equal(skipped ? 0.01m : 0.02m, result.Cost!.TotalCost);
+        Assert.Equal(skipped ? 7L : 14L, result.Usage!.TotalTokens);
+        Assert.False(result.Usage.IsPartial);
+        Assert.False(result.Cost.IsPartial);
+        if (skipped)
+            Assert.Null(result.Steps[1].Cost);
+    }
+
+    [Fact]
+    public async Task Pipeline_step_forwards_aggregate_cost_once()
+    {
+        var cost = new AICost { PromptCost = 0.03m, IsPartial = true };
+        var pipeline = new AccountingPipelineStep(cost);
+        var runtime = new WorkflowRuntime(
+            [new PipelineStepExecutor()], new RuntimeEventDispatcher());
+
+        var result = await runtime.ExecuteAsync(
+            new Workflow("outer").Add(pipeline), new PipelineContext());
+
+        Assert.True(result.Success);
+        Assert.Same(cost, Assert.Single(result.Steps).Cost);
+        Assert.Same(cost, result.Cost);
+        Assert.Equal(1, pipeline.Calls);
+        Assert.Equal(7L, result.Usage!.TotalTokens);
+    }
+
+    private sealed class AccountingPipelineStep(AICost cost) : IAgentPipeline, IWorkflowStep
+    {
+        public string Name => "pipeline";
+        public WorkflowStepId Id { get; } = WorkflowStepId.New();
+        public IReadOnlyList<IWorkflowStep> Children => [];
+        public int Calls { get; private set; }
+
+        public Task<PipelineExecutionResult> RunDetailedAsync(
+            PipelineContext context, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Calls++;
+            return Task.FromResult(new PipelineExecutionResult
+            {
+                Success = true,
+                TotalCost = cost,
+                TotalUsage = new AIUsage { PromptTokens = 7 }
+            });
+        }
+
+        public Task<PipelineExecutionResult> RunDetailedAsync(
+            string input, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<PipelineResult> RunAsync(
+            string input, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<PipelineResult> RunAsync(
+            PipelineContext context, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Workflow_preserves_interruption_contract(bool cancelled)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var executor = new InterruptingStepExecutor(cancelled, cancellation);
+        var runtime = new WorkflowRuntime([executor], new RuntimeEventDispatcher());
+        var workflow = new Workflow("interrupted")
+            .Add(new RunStep(new FakeAgent("first", "output")))
+            .Add(new RunStep(new FakeAgent("second", "output")));
+
+        if (cancelled)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                runtime.ExecuteAsync(workflow, new PipelineContext(), cancellation.Token));
+        else
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                runtime.ExecuteAsync(workflow, new PipelineContext(), cancellation.Token));
+
+        Assert.Equal(2, executor.Calls);
+    }
+
+    private sealed class InterruptingStepExecutor(bool cancelled, CancellationTokenSource cancellation) : IStepExecutor
+    {
+        public int Calls { get; private set; }
+
+        public bool CanExecute(IWorkflowStep step) => true;
+
+        public Task<StepExecutionResult> ExecuteAsync(
+            IWorkflowStep step, PipelineContext context, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            if (Calls == 1)
+                return Task.FromResult(new StepExecutionResult
+                {
+                    StepName = step.Name,
+                    Success = true,
+                    Cost = new AICost { PromptCost = 0.01m },
+                    Usage = new AIUsage { PromptTokens = 7 }
+                });
+
+            if (cancelled)
+            {
+                cancellation.Cancel();
+                return Task.FromCanceled<StepExecutionResult>(cancellationToken);
+            }
+
+            return Task.FromException<StepExecutionResult>(new InvalidOperationException("interrupted"));
+        }
     }
 
     private sealed class OverlappingExecutor : IStepExecutor
@@ -270,7 +427,7 @@ public sealed class StepFailureTests
             {
                 Success = true,
                 Steps = [
-                    new StepExecutionResult { Success = true, Usage = new AIUsage { PromptTokens = 7 } },
+                    new StepExecutionResult { Success = true, Usage = new AIUsage { PromptTokens = 7 }, Cost = new AICost { PromptCost = 0.01m } },
                     new StepExecutionResult { Success = true }
                 ]
             });
@@ -300,7 +457,7 @@ public sealed class StepFailureTests
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new AgentExecutionResult { Success = ++Attempts == 2, Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 } });
+            return Task.FromResult(new AgentExecutionResult { Success = ++Attempts == 2, Cost = new AICost { PromptCost = 0.01m }, Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 } });
         }
     }
 
@@ -315,6 +472,7 @@ public sealed class StepFailureTests
             return Task.FromResult(new AgentExecutionResult
             {
                 Success = success,
+                Cost = new AICost { PromptCost = 0.01m },
                 Usage = new AIUsage { PromptTokens = 5, CompletionTokens = 2 },
                 Exception = success ? null : new InvalidOperationException("secret-token")
             });

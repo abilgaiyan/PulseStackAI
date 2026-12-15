@@ -1,4 +1,6 @@
 using PulseStack.Abstractions.Agents;
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Agents.Runtime.Costing;
 using PulseStack.Abstractions.Assets;
 using PulseStack.Abstractions.Knowledge;
 using PulseStack.Abstractions.Memory;
@@ -26,6 +28,8 @@ internal sealed class AgentComposer : IAgentComposer
     private readonly IPolicyBindingResolver _policyBindingResolver;
     private readonly IToolExecutor _toolExecutor;
     private readonly KnowledgeExecutionOptions _knowledgeOptions;
+    private readonly ExecutionCostResolver? _costResolver;
+    private readonly IReportedCostExtractor[] _reportedCostExtractors;
 
     public AgentComposer(
         IAssetResolver assetResolver,
@@ -36,7 +40,9 @@ internal sealed class AgentComposer : IAgentComposer
         IMemoryBindingResolver memoryBindingResolver,
         IPolicyBindingResolver policyBindingResolver,
         IToolExecutor toolExecutor,
-        KnowledgeExecutionOptions? knowledgeOptions = null)
+        KnowledgeExecutionOptions? knowledgeOptions = null,
+        ExecutionCostResolver? costResolver = null,
+        IEnumerable<IReportedCostExtractor>? reportedCostExtractors = null)
     {
         ArgumentNullException.ThrowIfNull(assetResolver);
         ArgumentNullException.ThrowIfNull(modelRealizer);
@@ -47,6 +53,8 @@ internal sealed class AgentComposer : IAgentComposer
         ArgumentNullException.ThrowIfNull(policyBindingResolver);
         ArgumentNullException.ThrowIfNull(toolExecutor);
 
+        _costResolver = costResolver;
+        _reportedCostExtractors = reportedCostExtractors?.ToArray() ?? [];
         _assetResolver = assetResolver;
         _modelRealizer = modelRealizer;
         _promptRealizer = promptRealizer;
@@ -107,7 +115,7 @@ internal sealed class AgentComposer : IAgentComposer
             Memory = memory
         };
 
-        return new Agent(composition, binding, _knowledgeOptions);
+        return new Agent(composition, binding, _knowledgeOptions, _costResolver, _reportedCostExtractors);
     }
 
     private async Task<ModelAsset> ResolveModelAsync(

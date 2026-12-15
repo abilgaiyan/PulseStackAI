@@ -1,3 +1,4 @@
+using PulseStack.Agents.Runtime.Costing;
 using System.Diagnostics;
 using PulseStack.Agents.Runtime.Usage;
 using PulseStack.Abstractions.Agents;
@@ -102,8 +103,9 @@ internal sealed class WorkflowRuntime
             FinalOutput = context.CurrentOutput ?? string.Empty,
 
             Steps = results,
-            Usage = results.Any(x => x.Usage is not null)
-                ? new UsageAggregator().Aggregate(results.Select(x => x.Usage))
+            Cost = CostAggregator.Aggregate(results.Where(x => !x.IsSkipped).Select(x => x.Cost)),
+            Usage = results.Any(x => !x.IsSkipped && x.Usage is not null)
+                ? new UsageAggregator().Aggregate(results.Where(x => !x.IsSkipped).Select(x => x.Usage))
                 : null,
             Duration = Stopwatch.GetElapsedTime(startedTimestamp)
         };
