@@ -67,6 +67,57 @@ public sealed class OpenRouterRoutingSdkTests
         });
     }
 
+    [Fact]
+    public async Task Streaming_requests_preserve_independent_routing_options()
+    {
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://offline.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+
+        foreach (var allowFallbacks in new bool?[] { false, true, null, false })
+        {
+            var options = new ChatOptions
+            {
+                Temperature = 0.3f,
+                MaxOutputTokens = 1024,
+                RawRepresentationFactory = _ =>
+                {
+                    var native = new ChatCompletionOptions();
+#pragma warning disable SCME0001
+                    if (allowFallbacks.HasValue)
+                        native.Patch.Set("$.provider.allow_fallbacks"u8, allowFallbacks.Value);
+#pragma warning restore SCME0001
+                    return native;
+                }
+            };
+            var answer = new StringBuilder();
+            await foreach (var update in client.GetStreamingResponseAsync(
+                new[] { new Microsoft.Extensions.AI.ChatMessage(ChatRole.User, "test") }, options))
+                answer.Append(update.Text);
+            Assert.Equal("answer", answer.ToString());
+
+            using var document = JsonDocument.Parse(handler.Bodies[^1]);
+            var root = document.RootElement;
+            Assert.True(root.GetProperty("stream").GetBoolean());
+            Assert.Equal(0.3f, root.GetProperty("temperature").GetSingle());
+            Assert.True(root.TryGetProperty("max_completion_tokens", out var limit)
+                || root.TryGetProperty("max_tokens", out limit));
+            Assert.Equal(1024, limit.GetInt32());
+            if (allowFallbacks.HasValue)
+                Assert.Equal(allowFallbacks.Value,
+                    root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+            else
+                Assert.False(root.TryGetProperty("provider", out _));
+        }
+        Assert.Equal(4, handler.Bodies.Count);
+    }
+
     private sealed class CaptureHandler : HttpMessageHandler
     {
         public List<string> Bodies { get; } = new();
@@ -75,6 +126,21 @@ public sealed class OpenRouterRoutingSdkTests
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            using var document = JsonDocument.Parse(Bodies[^1]);
+            if (document.RootElement.TryGetProperty("stream", out var stream) && stream.GetBoolean())
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """
+                        data: {"id":"offline-stream","object":"chat.completion.chunk","created":1700000000,"model":"openai/test-model","choices":[{"index":0,"delta":{"role":"assistant","content":"answer"},"finish_reason":null}]}
+
+                        data: {"id":"offline-stream","object":"chat.completion.chunk","created":1700000000,"model":"openai/test-model","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+                        data: [DONE]
+                        """ + "\n\n", Encoding.UTF8, "text/event-stream")
+                };
+            }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("""
