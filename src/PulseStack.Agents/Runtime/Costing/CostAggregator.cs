@@ -28,11 +28,16 @@ internal static class CostAggregator
                     : AICostSource.Mixed
             };
 
+        if (known.Any(cost => cost.TotalCost is null))
+            return OverflowResult();
+
         if (snapshot.Count == 1)
             return known[0];
 
-        return new AICost
+        try
         {
+            var aggregate = new AICost
+            {
             PromptCost = known.Sum(cost => cost.PromptCost),
             CompletionCost = known.Sum(cost => cost.CompletionCost),
             ReportedTotalCost = known.Any(cost => cost.ReportedTotalCost.HasValue)
@@ -43,6 +48,22 @@ internal static class CostAggregator
                 : AICostSource.Mixed,
             Currency = currency,
             IsPartial = snapshot.Any(cost => cost is null || cost.IsPartial)
+            };
+            return aggregate.TotalCost is null ? OverflowResult() : aggregate;
+        }
+        catch (OverflowException)
+        {
+            return OverflowResult();
+        }
+
+        AICost OverflowResult() => new()
+        {
+            HasArithmeticOverflow = true,
+            IsPartial = true,
+            Currency = currency,
+            Source = known.All(cost => cost.Source == known[0].Source)
+                ? known[0].Source
+                : AICostSource.Mixed
         };
     }
 }
