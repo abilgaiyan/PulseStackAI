@@ -148,6 +148,8 @@ internal static class ExecutionSummaryPrinter
 
         if (cost.TotalCost is decimal amount)
             Console.WriteLine($"Total Cost        : {amount:F6} {cost.Currency}");
+        else if (cost.HasArithmeticOverflow)
+            Console.WriteLine("Total Cost        : Unavailable (arithmetic overflow)");
         else
             Console.WriteLine("Total Cost        : Unavailable");
 
