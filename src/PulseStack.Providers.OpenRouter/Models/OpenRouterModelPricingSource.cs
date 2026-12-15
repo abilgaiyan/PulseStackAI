@@ -13,6 +13,14 @@ public sealed class OpenRouterModelPricingSource(
     HttpClient httpClient,
     IOptions<OpenRouterOptions> options) : IModelPricingSource
 {
+    private static readonly HttpClient SharedHttpClient = new();
+
+    /// <summary>Creates a source using a shared provider HTTP client.</summary>
+    public OpenRouterModelPricingSource(IOptions<OpenRouterOptions> options)
+        : this(SharedHttpClient, options)
+    {
+    }
+
     private readonly HttpClient _httpClient =
         httpClient ?? throw new ArgumentNullException(nameof(httpClient));
     private readonly OpenRouterOptions _options =
