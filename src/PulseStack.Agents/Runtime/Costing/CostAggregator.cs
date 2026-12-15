@@ -38,16 +38,16 @@ internal static class CostAggregator
         {
             var aggregate = new AICost
             {
-            PromptCost = known.Sum(cost => cost.PromptCost),
-            CompletionCost = known.Sum(cost => cost.CompletionCost),
-            ReportedTotalCost = known.Any(cost => cost.ReportedTotalCost.HasValue)
-                ? known.Sum(cost => cost.TotalCost)
-                : null,
-            Source = known.All(cost => cost.Source == known[0].Source)
-                ? known[0].Source
-                : AICostSource.Mixed,
-            Currency = currency,
-            IsPartial = snapshot.Any(cost => cost is null || cost.IsPartial)
+                PromptCost = known.Sum(cost => cost.PromptCost),
+                CompletionCost = known.Sum(cost => cost.CompletionCost),
+                ReportedTotalCost = known.Any(cost => cost.ReportedTotalCost.HasValue)
+                    ? known.Sum(cost => cost.TotalCost)
+                    : null,
+                Source = known.All(cost => cost.Source == known[0].Source)
+                    ? known[0].Source
+                    : AICostSource.Mixed,
+                Currency = currency,
+                IsPartial = snapshot.Any(cost => cost is null || cost.IsPartial)
             };
             return aggregate.TotalCost is null ? OverflowResult() : aggregate;
         }
