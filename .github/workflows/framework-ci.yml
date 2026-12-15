@@ -35,7 +35,7 @@ jobs:
           try {
             foreach ($phase in @('prepare', 'restore')) {
               $env:PULSESTACK_ROUTING_RESTART_PHASE = $phase
-              dotnet test tests/PulseStack.Tests/PulseStack.Tests.csproj --configuration Release --filter FullyQualifiedName~Provider_configuration_restart_probe
+              dotnet test tests/PulseStack.Tests/PulseStack.Tests.csproj --configuration Release --filter 'FullyQualifiedName~Provider_configuration_restart_probe|FullyQualifiedName~Execute_restored_restart_probe'
               if ($LASTEXITCODE -ne 0) { throw "Restart probe failed: $phase" }
               if (-not (Test-Path $env:PULSESTACK_ROUTING_RESTART_PATH)) { throw 'Restart evidence missing' }
             }
