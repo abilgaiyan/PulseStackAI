@@ -21,11 +21,22 @@ public static class ServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        services.Configure<OpenAIOptions>(options =>
+        return services.UseOpenAI(options =>
         {
             options.ApiKey = apiKey;
             options.Model = model;
         });
+    }
+
+    /// <summary>Registers OpenAI with application-defined provider options.</summary>
+    public static IServiceCollection UseOpenAI(
+        this IServiceCollection services,
+        Action<OpenAIOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.Configure(configure);
 
         services.TryAddSingleton<OpenAIChatClientFactory>();
 

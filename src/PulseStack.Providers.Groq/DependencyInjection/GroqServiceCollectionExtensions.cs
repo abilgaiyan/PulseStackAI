@@ -21,11 +21,22 @@ public static class GroqServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        services.Configure<GroqOptions>(options =>
+        return services.UseGroq(options =>
         {
             options.ApiKey = apiKey;
             options.Model = model;
         });
+    }
+
+    /// <summary>Registers Groq with application-defined provider options.</summary>
+    public static IServiceCollection UseGroq(
+        this IServiceCollection services,
+        Action<GroqOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.Configure(configure);
 
         services.TryAddSingleton<GroqChatClientFactory>();
 

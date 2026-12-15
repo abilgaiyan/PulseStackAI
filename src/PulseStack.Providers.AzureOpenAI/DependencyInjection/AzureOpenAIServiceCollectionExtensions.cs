@@ -23,12 +23,23 @@ public static class AzureOpenAIServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(deployment);
 
-        services.Configure<AzureOpenAIOptions>(options =>
+        return services.UseAzureOpenAI(options =>
         {
             options.Endpoint = endpoint;
             options.ApiKey = apiKey;
             options.Deployment = deployment;
         });
+    }
+
+    /// <summary>Registers AzureOpenAI with application-defined provider options.</summary>
+    public static IServiceCollection UseAzureOpenAI(
+        this IServiceCollection services,
+        Action<AzureOpenAIOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.Configure(configure);
 
         services.TryAddSingleton<AzureOpenAIChatClientFactory>();
 

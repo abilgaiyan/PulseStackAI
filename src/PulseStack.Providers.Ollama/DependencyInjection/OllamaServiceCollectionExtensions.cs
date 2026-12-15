@@ -22,12 +22,23 @@ public static class OllamaServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        services.Configure<OllamaOptions>(options =>
+        return services.UseOllama(options =>
         {
             options.Endpoint = endpoint;
             options.Model = model;
             options.ApiKey = apiKey ?? string.Empty;
         });
+    }
+
+    /// <summary>Registers Ollama with application-defined provider options.</summary>
+    public static IServiceCollection UseOllama(
+        this IServiceCollection services,
+        Action<OllamaOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.Configure(configure);
 
         services.TryAddSingleton<OllamaChatClientFactory>();
 
