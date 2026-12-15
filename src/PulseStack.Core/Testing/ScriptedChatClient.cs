@@ -7,15 +7,27 @@ namespace PulseStack.Core.Testing;
 public sealed class ScriptedChatClient : IChatClient
 {
     private readonly object _gate = new();
-    private readonly Queue<string> _responses;
+    private readonly Queue<Func<ChatResponse>> _responses;
     private readonly List<ScriptedChatRequest> _requests = [];
     private bool _disposed;
 
     public ScriptedChatClient(IEnumerable<string> responses)
     {
         ArgumentNullException.ThrowIfNull(responses);
-        _responses = new Queue<string>(responses);
+        _responses = new Queue<Func<ChatResponse>>(responses.Select<string, Func<ChatResponse>>(text =>
+            () => new ChatResponse(new ChatMessage(ChatRole.Assistant, text))));
     }
+
+    private ScriptedChatClient(IEnumerable<Func<ChatResponse>> responses)
+    {
+        ArgumentNullException.ThrowIfNull(responses);
+        _responses = new Queue<Func<ChatResponse>>(responses);
+        if (_responses.Any(response => response is null))
+            throw new ArgumentException("Script steps must not be null.", nameof(responses));
+    }
+
+    /// <summary>Creates a script of response factories, including factories that throw controlled failures.</summary>
+    public static ScriptedChatClient FromResponses(IEnumerable<Func<ChatResponse>> responses) => new(responses);
 
     public IReadOnlyList<ScriptedChatRequest> Requests
     {
@@ -31,7 +43,7 @@ public sealed class ScriptedChatClient : IChatClient
         ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
         var response = Consume(messages, options, false, cancellationToken);
-        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, response)));
+        return Task.FromResult(response());
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -39,11 +51,18 @@ public sealed class ScriptedChatClient : IChatClient
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var response = Consume(messages, options, true, cancellationToken);
-        yield return new ChatResponseUpdate(ChatRole.Assistant, response);
+        var result = response();
+        foreach (var message in result.Messages)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return new ChatResponseUpdate { Role = message.Role, Contents = message.Contents.ToList() };
+        }
+        if (result.Usage is { } usage)
+            yield return new ChatResponseUpdate { Contents = [new UsageContent(usage)] };
         await Task.CompletedTask;
     }
 
-    private string Consume(IEnumerable<ChatMessage> messages, ChatOptions? options,
+    private Func<ChatResponse> Consume(IEnumerable<ChatMessage> messages, ChatOptions? options,
         bool streaming, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
