@@ -12,11 +12,18 @@ public sealed class OpenRouterChatClientFactory
     : IConfiguredChatClientFactory
 {
     private readonly OpenRouterOptions _options;
+    private readonly System.ClientModel.Primitives.PipelineTransport? _transport;
 
     public OpenRouterChatClientFactory(
         IOptions<OpenRouterOptions> options)
     {
         _options = options.Value;
+    }
+
+    internal OpenRouterChatClientFactory(IOptions<OpenRouterOptions> options,
+        System.ClientModel.Primitives.PipelineTransport transport) : this(options)
+    {
+        _transport = transport;
     }
 
     public IChatClient Create(string model, ProviderModelConfiguration configuration)
@@ -47,6 +54,9 @@ public sealed class OpenRouterChatClientFactory
         {
             Endpoint = new Uri(_options.Endpoint)
         };
+
+        if (_transport is not null)
+            clientOptions.Transport = _transport;
 
         var client = new OpenAIClient(
             new System.ClientModel.ApiKeyCredential(
