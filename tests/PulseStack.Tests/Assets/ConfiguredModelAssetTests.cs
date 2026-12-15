@@ -42,6 +42,30 @@ public sealed class ConfiguredModelAssetTests
     }
 
     [Fact]
+    public void Explicit_named_configuration_identity_survives_removal_of_settings()
+    {
+        var services = new ServiceCollection();
+        services.AddPulseStack();
+        services.UseOpenAI(o =>
+        {
+            o.ApiKey = "offline";
+            o.AddModel("configured", m => { m.Id = "shared"; m.Temperature = 0.3f; });
+            o.AddModel("defaults", m => m.Id = "shared");
+        });
+        using var provider = services.BuildServiceProvider();
+        var factory = provider.GetRequiredService<ModelAssetFactory>();
+        var catalog = provider.GetRequiredService<INamedModelCatalog>();
+        var id = AssetId.New();
+        var configured = factory.CreateNamedConfiguration(id, "configured", catalog);
+        var defaults = factory.CreateNamedConfiguration(id, "defaults", catalog);
+        Assert.Equal(configured.Urn, defaults.Urn);
+        Assert.Equal(configured.Id, defaults.Id);
+        Assert.NotEqual(configured.Options, defaults.Options);
+        Assert.Equal(new ModelExecutionSettings(), defaults.Options.Settings);
+        Assert.NotEqual(defaults.Urn, factory.CreateNamedConfiguration(AssetId.New(), "defaults", catalog).Urn);
+    }
+
+    [Fact]
     public void Configured_identity_is_independent_of_settings_values()
     {
         var services = new ServiceCollection();

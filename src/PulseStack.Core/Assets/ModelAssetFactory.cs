@@ -26,6 +26,18 @@ public sealed class ModelAssetFactory
         });
     }
 
+    /// <summary>Resolves a named model using a stable configuration identity regardless of its settings.</summary>
+    public ModelAsset CreateNamedConfiguration(AssetId id, string name, INamedModelCatalog catalog)
+    {
+        id.EnsureValid();
+        ArgumentNullException.ThrowIfNull(catalog);
+        var registration = catalog.Resolve(name);
+        return CreateConfiguration(id, new ModelAssetOptions(registration.Provider, registration.Model)
+        {
+            Settings = registration.Settings
+        });
+    }
+
     /// <summary>Creates an explicitly identified configuration, even when all settings are unspecified.</summary>
     public ModelAsset CreateConfiguration(AssetId id, ModelAssetOptions options) =>
         CreateCore(id, options, configurationIdentity: true);
