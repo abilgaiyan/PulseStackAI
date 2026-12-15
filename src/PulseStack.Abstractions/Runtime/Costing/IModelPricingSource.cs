@@ -10,6 +10,9 @@ public interface IModelPricingSource
     /// <summary>Gets the provider identity associated with this source.</summary>
     string Provider { get; }
 
+    /// <summary>Whether this source participates in application-wide pricing refresh.</summary>
+    bool IsRefreshEnabled => true;
+
     /// <summary>
     /// Retrieves available model pricing, normalized to monetary units per million tokens.
     /// Missing or unsupported rates must not be represented as zero.
