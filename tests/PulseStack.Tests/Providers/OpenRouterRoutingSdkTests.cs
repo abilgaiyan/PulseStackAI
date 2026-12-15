@@ -1,3 +1,16 @@
+using Microsoft.Extensions.DependencyInjection;
+using PulseStack.Abstractions.Assets;
+using PulseStack.Abstractions.Models;
+using PulseStack.Abstractions.Chat;
+using PulseStack.Abstractions.Providers;
+using PulseStack.Abstractions.Persistence.AIAssets.Serialization;
+using PulseStack.Core.Assets;
+using PulseStack.Core.DependencyInjection;
+using PulseStack.Core.Persistence.AIAssets.Mapping;
+using PulseStack.Core.Runtime.Realization;
+using PulseStack.Providers.OpenRouter.DependencyInjection;
+using PulseStack.Providers.OpenRouter.Factories;
+using PulseStack.Providers.OpenRouter.Options;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Net;
@@ -154,6 +167,82 @@ public sealed class OpenRouterRoutingSdkTests
                 Assert.Equal(routing, root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
             else
                 Assert.False(root.TryGetProperty("provider", out _));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task Restored_model_executes_without_named_registration(bool? routing)
+    {
+        var services = new ServiceCollection();
+        services.AddPulseStack();
+        services.UseOpenRouter(options =>
+        {
+            options.ApiKey = "authoring-key";
+            options.AddConfiguredModel("research", model =>
+            {
+                model.Id = "openai/test-model";
+                model.Temperature = 0.3f;
+                model.MaxOutputTokens = 1024;
+                model.Routing.AllowFallbacks = routing;
+            });
+        });
+        string json;
+        using (var authoring = services.BuildServiceProvider())
+        {
+            var asset = authoring.GetRequiredService<ModelAssetFactory>().CreateNamed(
+                AssetId.New(), "research", authoring.GetRequiredService<INamedModelCatalog>());
+            json = new AIAssetDocumentCodec().SerializeToString(new AIAssetDocumentMapper().ToDocument(asset));
+        }
+
+        var restored = Assert.IsType<ModelAsset>(new AIAssetDocumentMapper().FromDocument(
+            new AIAssetDocumentCodec().Deserialize(json)));
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        var factory = new OpenRouterChatClientFactory(
+            Microsoft.Extensions.Options.Options.Create(new OpenRouterOptions
+            {
+                ApiKey = "execution-key",
+                Endpoint = "https://offline.invalid/api/v1"
+            }), new HttpClientPipelineTransport(http));
+        using var client = new ModelRealizer(new OfflineResolver(factory)).Realize(restored);
+        var options = new ChatOptions
+        {
+            Temperature = restored.Options.Settings.Temperature,
+            MaxOutputTokens = restored.Options.Settings.MaxOutputTokens
+        };
+        var messages = new[] { new Microsoft.Extensions.AI.ChatMessage(ChatRole.User, "test") };
+        var response = await client.GetResponseAsync(messages, options);
+        Assert.Equal("answer", response.Text);
+        Assert.Equal(7L, response.Usage!.TotalTokenCount);
+        var answer = new StringBuilder();
+        await foreach (var update in client.GetStreamingResponseAsync(messages, options))
+            answer.Append(update.Text);
+        Assert.Equal("answer", answer.ToString());
+        Assert.Equal(2, handler.Bodies.Count);
+        foreach (var body in handler.Bodies)
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            Assert.Equal(0.3f, root.GetProperty("temperature").GetSingle());
+            Assert.True(root.TryGetProperty("max_completion_tokens", out var limit)
+                || root.TryGetProperty("max_tokens", out limit));
+            Assert.Equal(1024, limit.GetInt32());
+            if (routing.HasValue)
+                Assert.Equal(routing.Value, root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+            else
+                Assert.False(root.TryGetProperty("provider", out _));
+        }
+    }
+
+    private sealed class OfflineResolver(IChatClientFactory factory) : IProviderResolver
+    {
+        public IChatClientFactory Resolve(string provider)
+        {
+            Assert.Equal("OpenRouter", provider);
+            return factory;
         }
     }
 
