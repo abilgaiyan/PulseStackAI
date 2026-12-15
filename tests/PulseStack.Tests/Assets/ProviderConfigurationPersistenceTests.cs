@@ -12,6 +12,27 @@ namespace PulseStack.Tests.Assets;
 
 public sealed class ProviderConfigurationPersistenceTests
 {
+    [Fact]
+    public void Model_document_rejects_mismatched_configuration_owner()
+    {
+        var services = new ServiceCollection();
+        services.AddPulseStack();
+        services.UseOpenRouter(options =>
+        {
+            options.ApiKey = "offline-test-key";
+            options.AddModel("research", model => model.Id = "openai/test-model");
+        });
+        using var provider = services.BuildServiceProvider();
+        var asset = provider.GetRequiredService<ModelAssetFactory>().CreateNamed(
+            AssetId.New(), "research", provider.GetRequiredService<INamedModelCatalog>());
+        var document = Assert.IsType<PulseStack.Abstractions.Persistence.AIAssets.Documents.ModelAssetDocument>(
+            new AIAssetDocumentMapper().ToDocument(asset));
+        Assert.Throws<ArgumentException>(() => document with
+        {
+            Configuration = new ProviderModelConfiguration("OpenAI", 1, "{}")
+        });
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
