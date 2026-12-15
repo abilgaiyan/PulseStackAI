@@ -12,6 +12,9 @@ namespace PulseStack.Providers.OpenAI.DependencyInjection;
 
 public static class ServiceCollectionExtensions
 {
+    private static readonly Func<IServiceProvider, ChatClientFactoryRegistration> FactoryRegistration =
+        sp => new("OpenAI", sp.GetRequiredService<OpenAIChatClientFactory>());
+
     public static IServiceCollection UseOpenAI(
         this IServiceCollection services,
         string apiKey,
@@ -21,11 +24,27 @@ public static class ServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        services.Configure<OpenAIOptions>(options =>
+        return services.UseOpenAI(options =>
         {
             options.ApiKey = apiKey;
             options.Model = model;
         });
+    }
+
+    /// <summary>Registers OpenAI with application-defined provider options.</summary>
+    public static IServiceCollection UseOpenAI(
+        this IServiceCollection services,
+        Action<OpenAIOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.AddOptions<OpenAIOptions>()
+            .Configure(configure)
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
+                "OpenAI ApiKey is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
+                "OpenAI Model is required.");
 
         services.TryAddSingleton<OpenAIChatClientFactory>();
 
@@ -40,10 +59,10 @@ public static class ServiceCollectionExtensions
                 .Create(options.Model);
         });
 
-        services.AddSingleton<ChatClientFactoryRegistration>(sp =>
-            new ChatClientFactoryRegistration(
-                "OpenAI",
-                sp.GetRequiredService<OpenAIChatClientFactory>()));
+        if (!services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ChatClientFactoryRegistration) &&
+                ReferenceEquals(descriptor.ImplementationFactory, FactoryRegistration)))
+            services.AddSingleton(FactoryRegistration);
 
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<

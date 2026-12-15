@@ -12,6 +12,9 @@ namespace PulseStack.Providers.Groq.DependencyInjection;
 
 public static class GroqServiceCollectionExtensions
 {
+    private static readonly Func<IServiceProvider, ChatClientFactoryRegistration> FactoryRegistration =
+        sp => new("Groq", sp.GetRequiredService<GroqChatClientFactory>());
+
     public static IServiceCollection UseGroq(
         this IServiceCollection services,
         string apiKey,
@@ -21,11 +24,29 @@ public static class GroqServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        services.Configure<GroqOptions>(options =>
+        return services.UseGroq(options =>
         {
             options.ApiKey = apiKey;
             options.Model = model;
         });
+    }
+
+    /// <summary>Registers Groq with application-defined provider options.</summary>
+    public static IServiceCollection UseGroq(
+        this IServiceCollection services,
+        Action<GroqOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.AddOptions<GroqOptions>()
+            .Configure(configure)
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
+                "Groq ApiKey is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
+                "Groq Model is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Endpoint),
+                "Groq Endpoint is required.");
 
         services.TryAddSingleton<GroqChatClientFactory>();
 
@@ -40,10 +61,10 @@ public static class GroqServiceCollectionExtensions
                 .Create(options.Model);
         });
 
-        services.AddSingleton<ChatClientFactoryRegistration>(sp =>
-            new ChatClientFactoryRegistration(
-                "Groq",
-                sp.GetRequiredService<GroqChatClientFactory>()));
+        if (!services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ChatClientFactoryRegistration) &&
+                ReferenceEquals(descriptor.ImplementationFactory, FactoryRegistration)))
+            services.AddSingleton(FactoryRegistration);
 
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<

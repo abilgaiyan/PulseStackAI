@@ -433,8 +433,8 @@ The following delivery sequence extends the existing architecture rather than re
 | F01 — Failure diagnostics | Integrated |
 | F02.1 — Execution duration | Integrated |
 | F02.2 — Token usage | Integrated |
-| F02.3 — Execution cost | Feature branch implementation and documentation; cumulative review and integration pending |
-| F03 — Provider plugins and model configuration | Next after F02 closure |
+| F02.3 — Execution cost | Integrated (PR #72; main CI passed) |
+| F03 — Provider plugins and model configuration | In progress — F03.1 provider registration |
 | F04 — Developer testing support | Planned |
 | F05 — Application preparation | Planned |
 | F06–F10 — Code-first facade, identity, evolution, examples and preview consumption | Planned |
