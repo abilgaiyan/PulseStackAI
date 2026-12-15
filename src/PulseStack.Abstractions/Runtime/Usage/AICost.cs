@@ -9,9 +9,26 @@ public sealed class AICost
     public bool HasCurrencyConflict { get; init; }
 
     /// <summary>The monetary total, or null when currencies cannot be combined.</summary>
-    public decimal? MonetaryTotal => HasCurrencyConflict
-        ? null
-        : ReportedTotalCost ?? (PromptCost + CompletionCost);
+    public decimal? MonetaryTotal
+    {
+        get
+        {
+            if (HasCurrencyConflict || HasArithmeticOverflow)
+                return null;
+
+            try
+            {
+                return ReportedTotalCost ?? (PromptCost + CompletionCost);
+            }
+            catch (OverflowException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>True when aggregated monetary amounts exceed decimal capacity.</summary>
+    public bool HasArithmeticOverflow { get; init; }
 
     public AICostSource Source { get; init; }
 
