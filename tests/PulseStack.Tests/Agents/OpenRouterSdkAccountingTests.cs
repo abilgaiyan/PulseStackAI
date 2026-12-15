@@ -179,6 +179,65 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
         Assert.False(cost.IsPartial);
     }
 
+    [Fact]
+    public async Task Named_model_document_roundtrip_executes_without_alias_registration()
+    {
+        using var http = new HttpClient(new CompletionHandler());
+        var sdk = new OpenAIClient(new ApiKeyCredential("offline-test-key"),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://openrouter.invalid/api/v1"),
+                Transport = new HttpClientPipelineTransport(http)
+            });
+        using var client = sdk.GetChatClient("openai/test-model").AsIChatClient();
+        var authoring = new ServiceCollection();
+        authoring.AddPulseStack();
+        authoring.UseOpenRouter(options =>
+        {
+            options.ApiKey = "offline-test-key";
+            options.AddModel("research", model => model.Id = "openai/test-model");
+        });
+        using var authoringProvider = authoring.BuildServiceProvider();
+        var authored = authoringProvider.GetRequiredService<ModelAssetFactory>().CreateNamed(
+            AssetId.New(), "research", authoringProvider.GetRequiredService<INamedModelCatalog>());
+        var mapper = new PulseStack.Core.Persistence.AIAssets.Mapping.AIAssetDocumentMapper();
+        var model = Assert.IsType<ModelAsset>(mapper.FromDocument(mapper.ToDocument(authored)));
+        Assert.Equal(authored.Id, model.Id);
+        Assert.Equal(authored.Urn, model.Urn);
+        Assert.Equal(authored.Version, model.Version);
+        Assert.Equal(authored.Options, model.Options);
+        var services = new ServiceCollection();
+        services.AddSingleton<IProviderResolver>(new OfflineProviderResolver(client));
+        services.AddSingleton<IAsset>(model);
+        services.AddPulseStack();
+        services.AddPulseStackAgents();
+        services.UseOpenRouter("offline-test-key", "openai/test-model");
+
+        await using var provider = services.BuildServiceProvider();
+        Assert.Empty(provider.GetRequiredService<INamedModelCatalog>().GetModels());
+        await using var scope = provider.CreateAsyncScope();
+        var composer = scope.ServiceProvider.GetRequiredService<IAgentComposer>();
+        var definition = new AgentDefinitionFactory().Create(new AgentDefinitionOptions
+        {
+            Name = "AccountingAgent",
+            Goal = "Verify provider accounting",
+            Role = "Test worker",
+            Model = new AssetReference(model.Type, model.Id, model.Urn, model.Version)
+        });
+        var agent = await composer.ComposeAsync(definition);
+        var result = await agent.RunAsync("test");
+
+        Assert.Equal("answer", result.Text);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal("OpenRouter", usage.Provider);
+        Assert.Equal(7L, usage.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.0025m, cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
     [Theory]
     [InlineData(ModelPricingMode.Automatic, null, "0.000009")]
     [InlineData(ModelPricingMode.Configured, null, "0.000014")]

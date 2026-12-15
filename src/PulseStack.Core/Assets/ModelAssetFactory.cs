@@ -14,6 +14,15 @@ public sealed class ModelAssetFactory
         _modelCatalog = modelCatalog;
     }
 
+    /// <summary>Resolves a named registration at authoring time using an explicit asset identity.</summary>
+    public ModelAsset CreateNamed(AssetId id, string name, INamedModelCatalog catalog)
+    {
+        id.EnsureValid();
+        ArgumentNullException.ThrowIfNull(catalog);
+        var registration = catalog.Resolve(name);
+        return Create(id, new ModelAssetOptions(registration.Provider, registration.Model));
+    }
+
     public ModelAsset Create(ModelAssetOptions options) =>
         Create(AssetId.New(), options);
 
