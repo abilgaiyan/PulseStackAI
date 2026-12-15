@@ -20,6 +20,22 @@ public sealed class OpenRouterOptions
 
     public IReadOnlyCollection<NamedModelRegistration> NamedModels => _namedModels.AsReadOnly();
 
+    public void AddConfiguredModel(string name, Action<OpenRouterModelOptions> configure)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(configure);
+        var options = new OpenRouterModelOptions();
+        configure(options);
+        var configuration = options.Routing.AllowFallbacks switch
+        {
+            true => new ProviderModelConfiguration("OpenRouter", 1, """{"allowFallbacks":true}"""),
+            false => new ProviderModelConfiguration("OpenRouter", 1, """{"allowFallbacks":false}"""),
+            null => null
+        };
+        _namedModels.Add(new NamedModelRegistration(name, "OpenRouter", options.Id,
+            new ModelExecutionSettings(options.Temperature, options.MaxOutputTokens), configuration));
+    }
+
     public void AddModel(string name, Action<NamedModelOptions> configure)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
