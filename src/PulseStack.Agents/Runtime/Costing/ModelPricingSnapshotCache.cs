@@ -7,7 +7,7 @@ namespace PulseStack.Agents.Runtime.Costing;
 /// <summary>Stores independently replaceable provider pricing snapshots in memory.</summary>
 public sealed class ModelPricingSnapshotCache : IModelPricingCatalog
 {
-    private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, ModelPricing>> _snapshots =
+    private readonly ConcurrentDictionary<string, Snapshot> _snapshots =
         new(StringComparer.OrdinalIgnoreCase);
 
     public ModelPricing? GetPricing(string provider, string model)
@@ -16,7 +16,14 @@ public sealed class ModelPricingSnapshotCache : IModelPricingCatalog
             return null;
 
         return _snapshots.TryGetValue(provider, out var snapshot) &&
-            snapshot.TryGetValue(model, out var pricing) ? pricing : null;
+            snapshot.Prices.TryGetValue(model, out var pricing) ? pricing : null;
+    }
+
+    /// <summary>Returns the publication time of the last successful snapshot, including empty snapshots.</summary>
+    public DateTimeOffset? GetSnapshotPublishedAt(string provider)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        return _snapshots.TryGetValue(provider, out var snapshot) ? snapshot.PublishedAt : null;
     }
 
     /// <summary>Validates and replaces a complete provider snapshot. Empty snapshots remove its rates.</summary>
@@ -40,6 +47,8 @@ public sealed class ModelPricingSnapshotCache : IModelPricingCatalog
         }
 
         // The dictionary is privately owned and never mutated after publication.
-        _snapshots[provider] = snapshot;
+        _snapshots[provider] = new Snapshot(snapshot, DateTimeOffset.UtcNow);
     }
+
+    private sealed record Snapshot(IReadOnlyDictionary<string, ModelPricing> Prices, DateTimeOffset PublishedAt);
 }
