@@ -51,6 +51,7 @@ internal sealed class ExecutionCostResolver(
 
     private static bool IsValidCost(AICost cost) =>
         !cost.HasCurrencyConflict &&
+        cost.TotalCost is >= 0m &&
         !string.IsNullOrWhiteSpace(cost.Currency) &&
         cost.PromptCost >= 0m && cost.CompletionCost >= 0m &&
         cost.ReportedTotalCost is not < 0m;
