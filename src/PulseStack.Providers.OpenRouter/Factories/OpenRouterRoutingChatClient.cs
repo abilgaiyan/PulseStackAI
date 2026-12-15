@@ -19,16 +19,12 @@ internal sealed class OpenRouterRoutingChatClient(IChatClient innerClient, bool 
     private ChatOptions Configure(ChatOptions? options)
     {
         var configured = options?.Clone() ?? new ChatOptions();
-        var previous = configured.RawRepresentationFactory;
-        configured.RawRepresentationFactory = client =>
+        if (configured.RawRepresentationFactory is not null)
+            throw new NotSupportedException("Configured OpenRouter models cannot combine routing with caller-owned native options.");
+
+        configured.RawRepresentationFactory = _ =>
         {
-            var raw = previous?.Invoke(client);
-            var native = raw switch
-            {
-                null => new ChatCompletionOptions(),
-                ChatCompletionOptions existing => existing,
-                _ => throw new NotSupportedException("OpenRouter routing requires OpenAI chat completion options.")
-            };
+            var native = new ChatCompletionOptions();
 #pragma warning disable SCME0001
             native.Patch.Set("$.provider.allow_fallbacks"u8, allowFallbacks);
 #pragma warning restore SCME0001
