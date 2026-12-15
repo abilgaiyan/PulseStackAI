@@ -223,6 +223,35 @@ public class RuntimeUsageTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pipeline_success_survives_cost_overflow(bool parallel)
+    {
+        var dispatcher = new RuntimeEventDispatcher();
+        var agentRuntime = new AgentRuntime(dispatcher);
+        IPipelineExecutionStrategy strategy = parallel
+            ? new ParallelPipelineExecutionStrategy(agentRuntime)
+            : new SequentialPipelineExecutionStrategy(agentRuntime);
+        var result = await new PipelineRuntime(dispatcher).ExecuteAsync(
+            "overflow",
+            [
+                new UsageAgent("first", "first", "model-a", 1, 1, decimal.MaxValue),
+                new UsageAgent("second", "second", "model-a", 1, 1, 1m)
+            ],
+            new PipelineContext { Input = "input", CurrentOutput = "input" },
+            strategy);
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Errors);
+        Assert.Equal(2, result.Steps.Count);
+        Assert.Equal(4L, result.TotalUsage.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.TotalCost);
+        Assert.True(cost.HasArithmeticOverflow);
+        Assert.True(cost.IsPartial);
+        Assert.Null(cost.TotalCost);
+    }
+
     [Fact]
     public void Explicit_pricing_provider_is_preserved()
     {
