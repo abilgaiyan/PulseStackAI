@@ -41,3 +41,47 @@ Temperature and MaxOutputTokens are optional. Temperature must be finite and non
 Settings are stored in the optional settings member of the schema 1.0 model document. Updated readers accept existing documents unchanged; older strict readers reject documents containing this member. Upgrade readers before publishing configured documents. Creating an asset still produces its initial version; use the existing persistence/version lifecycle rather than overwriting published content.
 
 Named model pricing policies are not part of this contract. Existing pricing configuration remains unchanged. In particular, OpenRouter pricing refresh eligibility is not expanded by named registrations alone. The fluent agent name-selection facade is future work.
+
+
+## Provider-specific model configuration
+
+OpenRouter supports typed routing configuration through `AddConfiguredModel`:
+
+```csharp
+options.AddConfiguredModel("research", model =>
+{
+    model.Id = "openai/gpt-4.1";
+    model.Temperature = 0.3f;
+    model.MaxOutputTokens = 4096;
+    model.Routing.AllowFallbacks = false;
+});
+```
+
+`AllowFallbacks` is optional: true and false are transmitted as
+`provider.allow_fallbacks`; null omits the routing property. Existing
+`AddModel` registrations remain supported. Use `CreateNamedConfiguration`
+with a stable asset ID when authoring a configuration that may evolve.
+
+The registration snapshots provider-specific settings into an immutable
+provider-owned configuration envelope. The optional `providerConfiguration`
+member of the schema 1.0 model document stores its provider, positive format
+version and opaque JSON payload. Credentials remain in execution environment
+configuration, not in the routing payload. Updated readers accept legacy
+documents; older strict readers reject the new optional member.
+
+Restored assets do not require the original named registration. The execution
+environment must still register the provider and supply credentials. The
+realizer rejects configuration for a factory that does not support the
+configured-client contract. OpenRouter rejects unsupported envelope versions,
+owners and routing payloads rather than silently dropping settings.
+
+Routing is applied independently to ordinary and streaming SDK requests,
+including repeated ordinary agent tool iterations. Common execution settings
+and existing usage and cost accounting remain supported. Configured OpenRouter
+clients reject caller-supplied `ChatOptions.RawRepresentationFactory` to
+avoid mutating caller-owned native SDK options. Unconfigured clients retain
+their existing behavior.
+
+Provider-specific settings are not portable across providers. Other built-in
+providers continue to support the existing common settings contract; this
+feature does not introduce their provider-specific options.

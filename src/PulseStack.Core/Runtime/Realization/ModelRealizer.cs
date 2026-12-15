@@ -1,5 +1,6 @@
 using Microsoft.Extensions.AI;
 using PulseStack.Abstractions.Assets;
+using PulseStack.Abstractions.Chat;
 using PulseStack.Abstractions.Providers;
 
 namespace PulseStack.Core.Runtime.Realization;
@@ -23,6 +24,15 @@ public sealed class ModelRealizer
 
         var provider = _providerResolver.Resolve(asset.Options.Provider);
 
-        return provider.Create(asset.Options.Model);
+        if (asset.Options.Configuration is not { } configuration)
+            return provider.Create(asset.Options.Model);
+
+        if (!string.Equals(asset.Options.Provider, configuration.Provider, StringComparison.Ordinal))
+            throw new InvalidOperationException("Configuration owner must match the model provider.");
+
+        if (provider is not IConfiguredChatClientFactory configuredFactory)
+            throw new NotSupportedException($"Provider '{asset.Options.Provider}' does not support model configuration.");
+
+        return configuredFactory.Create(asset.Options.Model, configuration);
     }
 }

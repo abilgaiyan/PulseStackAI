@@ -31,13 +31,34 @@ internal static class AIAssetDocumentJsonReader
             AIAssetDocumentType.Prompt => new PromptAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle,
                 ReadNullableString(root, "systemInstructions")!, common.References, common.Dependencies),
             AIAssetDocumentType.Model => new ModelAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle,
-                ReadNullableString(root, "provider")!, ReadNullableString(root, "model")!, common.References, common.Dependencies) { Settings = ReadModelSettings(root) },
+                ReadNullableString(root, "provider")!, ReadNullableString(root, "model")!, common.References, common.Dependencies) { Settings = ReadModelSettings(root), Configuration = ReadProviderConfiguration(root) },
             AIAssetDocumentType.Tool => new ToolAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle, common.References, common.Dependencies),
             AIAssetDocumentType.Knowledge => new KnowledgeAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle, common.References, common.Dependencies),
             AIAssetDocumentType.Memory => new MemoryAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle, common.References, common.Dependencies),
             AIAssetDocumentType.Policy => new PolicyAssetDocument(common.Version, common.Identity, common.Metadata, common.Lifecycle, common.References, common.Dependencies),
             _ => throw Codec(AIAssetDocumentCodecFailureReason.UnsupportedDocumentType, "The root document type is unsupported.")
         };
+    }
+
+    private static ProviderModelConfiguration? ReadProviderConfiguration(JsonElement root)
+    {
+        if (!root.TryGetProperty("providerConfiguration", out var configuration)) return null;
+        EnsureObject(configuration, "providerConfiguration", ["payload", "provider", "version"], ["payload", "provider", "version"]);
+        var provider = ReadNullableString(configuration, "provider");
+        var payload = ReadNullableString(configuration, "payload");
+        var version = Required(configuration, "version");
+        if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(payload)
+            || !string.Equals(provider, ReadNullableString(root, "provider"), StringComparison.Ordinal)
+            || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || number <= 0)
+            throw Codec(AIAssetDocumentCodecFailureReason.InvalidScalarToken, "Invalid provider configuration.", "providerConfiguration");
+        try
+        {
+            return new ProviderModelConfiguration(provider, number, payload);
+        }
+        catch (Exception exception) when (exception is ArgumentException or JsonException)
+        {
+            throw Codec(AIAssetDocumentCodecFailureReason.InvalidScalarToken, "Invalid provider configuration payload.", "providerConfiguration");
+        }
     }
 
     private static ModelExecutionSettings ReadModelSettings(JsonElement root)

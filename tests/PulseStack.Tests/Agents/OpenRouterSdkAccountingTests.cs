@@ -268,6 +268,100 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task Configured_model_roundtrip_preserves_agent_accounting(bool? routing)
+    {
+        using var handler = new CompletionHandler();
+        using var http = new HttpClient(handler);
+        var factory = new PulseStack.Providers.OpenRouter.Factories.OpenRouterChatClientFactory(
+            Microsoft.Extensions.Options.Options.Create(new PulseStack.Providers.OpenRouter.Options.OpenRouterOptions
+            {
+                ApiKey = "offline-test-key",
+                Endpoint = "https://openrouter.invalid/api/v1"
+            }), new HttpClientPipelineTransport(http));
+        float? temperature = 0.3f;
+        int? tokens = 4096;
+        var authoring = new ServiceCollection();
+        authoring.AddPulseStack();
+        authoring.UseOpenRouter(options =>
+        {
+            options.ApiKey = "offline-test-key";
+            options.AddConfiguredModel("research", model =>
+            {
+                model.Id = "openai/test-model";
+                model.Temperature = temperature;
+                model.MaxOutputTokens = tokens;
+                model.Routing.AllowFallbacks = routing;
+            });
+        });
+        using var authoringProvider = authoring.BuildServiceProvider();
+        var authored = authoringProvider.GetRequiredService<ModelAssetFactory>().CreateNamed(
+            AssetId.New(), "research", authoringProvider.GetRequiredService<INamedModelCatalog>());
+        var mapper = new PulseStack.Core.Persistence.AIAssets.Mapping.AIAssetDocumentMapper();
+        var codec = new PulseStack.Abstractions.Persistence.AIAssets.Serialization.AIAssetDocumentCodec();
+        var model = Assert.IsType<ModelAsset>(mapper.FromDocument(codec.Deserialize(codec.Serialize(mapper.ToDocument(authored)))));
+        Assert.Equal(authored.Id, model.Id);
+        Assert.Equal(authored.Urn, model.Urn);
+        Assert.Equal(authored.Version, model.Version);
+        Assert.Equal(authored.Options, model.Options);
+        var services = new ServiceCollection();
+        services.AddSingleton<IProviderResolver>(new ConfiguredProviderResolver(factory));
+        services.AddSingleton<IAsset>(model);
+        services.AddPulseStack();
+        services.AddPulseStackAgents();
+        services.UseOpenRouter("offline-test-key", "openai/test-model");
+
+        await using var provider = services.BuildServiceProvider();
+        Assert.Empty(provider.GetRequiredService<INamedModelCatalog>().GetModels());
+        await using var scope = provider.CreateAsyncScope();
+        var composer = scope.ServiceProvider.GetRequiredService<IAgentComposer>();
+        var definition = new AgentDefinitionFactory().Create(new AgentDefinitionOptions
+        {
+            Name = "AccountingAgent",
+            Goal = "Verify provider accounting",
+            Role = "Test worker",
+            Model = new AssetReference(model.Type, model.Id, model.Urn, model.Version)
+        });
+        var agent = await composer.ComposeAsync(definition);
+        var result = await agent.RunAsync("test");
+
+        using var request = System.Text.Json.JsonDocument.Parse(Assert.IsType<string>(handler.RequestBody));
+        var root = request.RootElement;
+        if (routing.HasValue)
+            Assert.Equal(routing.Value, root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+        else
+            Assert.False(root.TryGetProperty("provider", out _));
+        if (temperature.HasValue)
+            Assert.Equal(temperature.Value, root.GetProperty("temperature").GetSingle());
+        else
+            Assert.False(root.TryGetProperty("temperature", out _));
+        if (tokens.HasValue)
+        {
+            var hasLimit = root.TryGetProperty("max_completion_tokens", out var limit)
+                || root.TryGetProperty("max_tokens", out limit);
+            Assert.True(hasLimit);
+            Assert.Equal(tokens.Value, limit.GetInt32());
+        }
+        else
+        {
+            Assert.False(root.TryGetProperty("max_completion_tokens", out _));
+            Assert.False(root.TryGetProperty("max_tokens", out _));
+        }
+
+        Assert.Equal("answer", result.Text);
+        var usage = Assert.IsType<AIUsage>(result.Usage);
+        Assert.Equal("OpenRouter", usage.Provider);
+        Assert.Equal(7L, usage.TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.0025m, cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.Equal("USD", cost.Currency);
+        Assert.False(cost.IsPartial);
+    }
+
+    [Theory]
     [InlineData(ModelPricingMode.Automatic, null, "0.000009")]
     [InlineData(ModelPricingMode.Configured, null, "0.000014")]
     [InlineData(ModelPricingMode.Disabled, null, null)]
@@ -342,6 +436,79 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
         Assert.False(cost.IsPartial);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Configured_runtime_preserves_routing_and_accounting_across_tool_iterations(bool routing)
+    {
+        using var handler = new ToolLoopHandler();
+        using var http = new HttpClient(handler);
+        var factory = new PulseStack.Providers.OpenRouter.Factories.OpenRouterChatClientFactory(
+            Microsoft.Extensions.Options.Options.Create(new PulseStack.Providers.OpenRouter.Options.OpenRouterOptions
+            {
+                ApiKey = "offline-test-key",
+                Endpoint = "https://openrouter.invalid/api/v1"
+            }), new HttpClientPipelineTransport(http));
+        using var client = factory.Create("openai/test-model",
+            new ProviderModelConfiguration("OpenRouter", 1,
+                routing ? """{"allowFallbacks":true}""" : """{"allowFallbacks":false}"""));
+        var registry = new ToolRegistry();
+        registry.Register(new PulseStack.Tools.BuiltIn.CalculatorTool());
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, 0.3f, registry,
+            null, "openai/test-model", null, new RuntimeEventDispatcher(),
+            provider: "OpenRouter", reportedCostExtractors: [new OpenRouterReportedCostExtractor()],
+            maxOutputTokens: 4096);
+        var result = await runtime.RunAsync(new PipelineContext
+        {
+            Input = "Calculate 5 * 5", CurrentOutput = "Calculate 5 * 5"
+        });
+        Assert.Equal("The result is 25.", result.Text);
+        Assert.Equal(14L, Assert.IsType<AIUsage>(result.Usage).TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.005m, cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.False(cost.IsPartial);
+        Assert.Equal(2, handler.Bodies.Count);
+        foreach (var body in handler.Bodies)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(body);
+            var root = document.RootElement;
+            Assert.Equal(routing, root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+            Assert.Equal(0.3f, root.GetProperty("temperature").GetSingle());
+            Assert.True(root.TryGetProperty("max_completion_tokens", out var limit)
+                || root.TryGetProperty("max_tokens", out limit));
+            Assert.Equal(4096, limit.GetInt32());
+        }
+    }
+
+    private sealed class ToolLoopHandler : HttpMessageHandler
+    {
+        public List<string> Bodies { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var answer = Bodies.Count == 1
+                ? """{"tool":"calculator","input":"5 * 5"}"""
+                : "The result is 25.";
+            var json = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                id = "offline-tool-" + Bodies.Count,
+                @object = "chat.completion",
+                created = 1700000000,
+                model = "openai/test-model",
+                choices = new[] { new { index = 0, message = new { role = "assistant", content = answer }, finish_reason = "stop" } },
+                usage = new { prompt_tokens = 5, completion_tokens = 2, total_tokens = 7, cost = 0.0025m }
+            });
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
     private sealed class PricingHandler : HttpMessageHandler
     {
         public int Calls { get; private set; }
@@ -366,6 +533,15 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
 
         public bool Contains(string provider, string model) =>
             provider == "OpenRouter" && model == "openai/test-model";
+    }
+
+    private sealed class ConfiguredProviderResolver(IChatClientFactory factory) : IProviderResolver
+    {
+        public IChatClientFactory Resolve(string provider)
+        {
+            Assert.Equal("OpenRouter", provider);
+            return factory;
+        }
     }
 
     private sealed class OfflineProviderResolver(IChatClient client) : IProviderResolver

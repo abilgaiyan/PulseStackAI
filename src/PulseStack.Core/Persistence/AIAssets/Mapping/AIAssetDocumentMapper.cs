@@ -95,7 +95,7 @@ public sealed class AIAssetDocumentMapper : IAIAssetDocumentMapper
                 model.Options.Provider,
                 model.Options.Model,
                 references,
-                dependencies) { Settings = model.Options.Settings },
+                dependencies) { Settings = model.Options.Settings, Configuration = model.Options.Configuration },
 
             AgentDefinition agent => ToDocument(
                 agent,
@@ -254,7 +254,7 @@ public sealed class AIAssetDocumentMapper : IAIAssetDocumentMapper
                 dependencies,
                 new ModelAssetOptions(
                     Require(model.Provider, "Model provider"),
-                    Require(model.Model, "Model name")) { Settings = model.Settings }),
+                    Require(model.Model, "Model name")) { Settings = model.Settings, Configuration = model.Configuration }),
 
             AgentAssetDocument agent => AgentDefinitionRehydrator.Rehydrate(
                 id,

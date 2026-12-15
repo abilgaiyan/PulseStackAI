@@ -27,6 +27,20 @@ public sealed record ModelAssetDocument : AIAssetDocument
         Model = model;
     }
 
+    private readonly ProviderModelConfiguration? _configuration;
+
+    public ProviderModelConfiguration? Configuration
+    {
+        get => _configuration;
+        init
+        {
+            if (value is not null && !string.Equals(Provider, value.Provider, StringComparison.Ordinal))
+                throw new ArgumentException("Configuration owner must match the model provider.", nameof(value));
+
+            _configuration = value;
+        }
+    }
+
     private readonly ModelExecutionSettings _settings = new();
 
     public ModelExecutionSettings Settings

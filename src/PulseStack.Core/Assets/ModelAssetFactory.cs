@@ -22,7 +22,8 @@ public sealed class ModelAssetFactory
         var registration = catalog.Resolve(name);
         return Create(id, new ModelAssetOptions(registration.Provider, registration.Model)
         {
-            Settings = registration.Settings
+            Settings = registration.Settings,
+            Configuration = registration.Configuration
         });
     }
 
@@ -34,7 +35,8 @@ public sealed class ModelAssetFactory
         var registration = catalog.Resolve(name);
         return CreateConfiguration(id, new ModelAssetOptions(registration.Provider, registration.Model)
         {
-            Settings = registration.Settings
+            Settings = registration.Settings,
+            Configuration = registration.Configuration
         });
     }
 
@@ -55,6 +57,9 @@ public sealed class ModelAssetFactory
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Provider);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Model);
 
+        if (options.Configuration is not null && !string.Equals(options.Provider, options.Configuration.Provider, StringComparison.Ordinal))
+            throw new ArgumentException("Configuration owner must match the model provider.", nameof(options));
+
         if (!_modelCatalog.Contains(options.Provider, options.Model))
         {
             throw new ArgumentException(
@@ -64,7 +69,7 @@ public sealed class ModelAssetFactory
 
         return new ModelAsset(
             id,
-            new AssetUrn(configurationIdentity || options.Settings.Temperature.HasValue || options.Settings.MaxOutputTokens.HasValue
+            new AssetUrn(configurationIdentity || options.Configuration is not null || options.Settings.Temperature.HasValue || options.Settings.MaxOutputTokens.HasValue
                 ? $"urn:pulsestack:configured-model:{id.Value:D}"
                 : $"urn:pulsestack:model:{options.Provider}:{options.Model}"),
             options);

@@ -26,7 +26,7 @@ internal static class AIAssetDocumentStrictJsonDeserializer
             ["knowledge"] = [],
             ["memory"] = [],
             ["policy"] = [],
-            ["model"] = ["model", "provider", "settings"]
+            ["model"] = ["model", "provider", "providerConfiguration", "settings"]
         };
 
     internal static AIAssetDocument Deserialize(string json) => AIAssetDocumentJsonReader.Read(Parse(json));
