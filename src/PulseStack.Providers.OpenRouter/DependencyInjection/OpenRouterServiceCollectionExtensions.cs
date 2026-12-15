@@ -84,6 +84,8 @@ public static class OpenRouterServiceCollectionExtensions
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IModelPricingSource, OpenRouterModelPricingSource>());
 
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModelPricingPolicy, OpenRouterModelPricingPolicy>());
+
         return services;
     }
 }
