@@ -436,6 +436,79 @@ public sealed class OpenRouterSdkAccountingTests(ITestOutputHelper output)
         Assert.False(cost.IsPartial);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Configured_runtime_preserves_routing_and_accounting_across_tool_iterations(bool routing)
+    {
+        using var handler = new ToolLoopHandler();
+        using var http = new HttpClient(handler);
+        var factory = new PulseStack.Providers.OpenRouter.Factories.OpenRouterChatClientFactory(
+            Microsoft.Extensions.Options.Options.Create(new PulseStack.Providers.OpenRouter.Options.OpenRouterOptions
+            {
+                ApiKey = "offline-test-key",
+                Endpoint = "https://openrouter.invalid/api/v1"
+            }), new HttpClientPipelineTransport(http));
+        using var client = factory.Create("openai/test-model",
+            new ProviderModelConfiguration("OpenRouter", 1,
+                routing ? """{"allowFallbacks":true}""" : """{"allowFallbacks":false}"""));
+        var registry = new ToolRegistry();
+        registry.Register(new PulseStack.Tools.BuiltIn.CalculatorTool());
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, 0.3f, registry,
+            null, "openai/test-model", null, new RuntimeEventDispatcher(),
+            provider: "OpenRouter", reportedCostExtractors: [new OpenRouterReportedCostExtractor()],
+            maxOutputTokens: 4096);
+        var result = await runtime.RunAsync(new PipelineContext
+        {
+            Input = "Calculate 5 * 5", CurrentOutput = "Calculate 5 * 5"
+        });
+        Assert.Equal("The result is 25.", result.Text);
+        Assert.Equal(14L, Assert.IsType<AIUsage>(result.Usage).TotalTokens);
+        var cost = Assert.IsType<AICost>(result.Cost);
+        Assert.Equal(0.005m, cost.TotalCost);
+        Assert.Equal(AICostSource.ProviderReported, cost.Source);
+        Assert.False(cost.IsPartial);
+        Assert.Equal(2, handler.Bodies.Count);
+        foreach (var body in handler.Bodies)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(body);
+            var root = document.RootElement;
+            Assert.Equal(routing, root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+            Assert.Equal(0.3f, root.GetProperty("temperature").GetSingle());
+            Assert.True(root.TryGetProperty("max_completion_tokens", out var limit)
+                || root.TryGetProperty("max_tokens", out limit));
+            Assert.Equal(4096, limit.GetInt32());
+        }
+    }
+
+    private sealed class ToolLoopHandler : HttpMessageHandler
+    {
+        public List<string> Bodies { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var answer = Bodies.Count == 1
+                ? """{"tool":"calculator","input":"5 * 5"}"""
+                : "The result is 25.";
+            var json = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                id = "offline-tool-" + Bodies.Count,
+                @object = "chat.completion",
+                created = 1700000000,
+                model = "openai/test-model",
+                choices = new[] { new { index = 0, message = new { role = "assistant", content = answer }, finish_reason = "stop" } },
+                usage = new { prompt_tokens = 5, completion_tokens = 2, total_tokens = 7, cost = 0.0025m }
+            });
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
     private sealed class PricingHandler : HttpMessageHandler
     {
         public int Calls { get; private set; }
