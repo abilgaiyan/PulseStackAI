@@ -86,6 +86,14 @@ internal static class AIAssetDocumentCanonicalJsonSerializer
             case ModelAssetDocument model:
                 WriteIdentity(writer, model.Identity); WriteLifecycle(writer, model.Lifecycle); WriteMetadata(writer, model.Metadata);
                 WriteStringProperty(writer, "model", model.Model); WriteStringProperty(writer, "provider", model.Provider);
+                if (model.Configuration is { } configuration)
+                {
+                    writer.WriteStartObject("providerConfiguration");
+                    writer.WriteString("payload", configuration.Payload);
+                    writer.WriteString("provider", configuration.Provider);
+                    writer.WriteNumber("version", configuration.Version);
+                    writer.WriteEndObject();
+                }
                 WriteReferenceArray(writer, "references", model.References); WriteStringProperty(writer, "schemaVersion", model.SchemaVersion.Value);
                 if (model.Settings.Temperature.HasValue || model.Settings.MaxOutputTokens.HasValue)
                 {
