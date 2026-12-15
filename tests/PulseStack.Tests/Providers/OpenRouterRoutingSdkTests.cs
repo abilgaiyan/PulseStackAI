@@ -313,6 +313,46 @@ public sealed class OpenRouterRoutingSdkTests
         Assert.NotNull(options.RawRepresentationFactory);
     }
 
+    [Fact]
+    public async Task Execute_restored_restart_probe()
+    {
+        var phase = Environment.GetEnvironmentVariable("PULSESTACK_ROUTING_RESTART_PHASE");
+        if (phase != "restore")
+            return;
+        var path = Environment.GetEnvironmentVariable("PULSESTACK_ROUTING_RESTART_PATH");
+        Assert.False(string.IsNullOrEmpty(path));
+        Assert.NotEqual(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            File.ReadAllText(path! + ".pid"));
+        var json = File.ReadAllText(path!);
+        var restored = Assert.IsType<ModelAsset>(new AIAssetDocumentMapper().FromDocument(
+            new AIAssetDocumentCodec().Deserialize(json)));
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        var factory = new OpenRouterChatClientFactory(
+            Microsoft.Extensions.Options.Options.Create(new OpenRouterOptions
+            {
+                ApiKey = "execution-key",
+                Endpoint = "https://offline.invalid/api/v1"
+            }), new HttpClientPipelineTransport(http));
+        using var client = new ModelRealizer(new OfflineResolver(factory)).Realize(restored);
+        var messages = new[] { new Microsoft.Extensions.AI.ChatMessage(ChatRole.User, "test") };
+        var response = await client.GetResponseAsync(messages);
+        Assert.Equal("answer", response.Text);
+        Assert.Equal(7L, response.Usage!.TotalTokenCount);
+        var answer = new StringBuilder();
+        await foreach (var update in client.GetStreamingResponseAsync(messages))
+            answer.Append(update.Text);
+        Assert.Equal("answer", answer.ToString());
+        Assert.Equal(2, handler.Bodies.Count);
+        foreach (var body in handler.Bodies)
+        {
+            using var document = JsonDocument.Parse(body);
+            Assert.Equal("openai/test-model", document.RootElement.GetProperty("model").GetString());
+            Assert.False(document.RootElement.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+        }
+        Assert.Equal(json, File.ReadAllText(path!));
+    }
+
     private sealed class OfflineResolver(IChatClientFactory factory) : IProviderResolver
     {
         public IChatClientFactory Resolve(string provider)
