@@ -27,6 +27,8 @@ public sealed record ModelAssetDocument : AIAssetDocument
         Model = model;
     }
 
+    public ProviderModelConfiguration? Configuration { get; init; }
+
     private readonly ModelExecutionSettings _settings = new();
 
     public ModelExecutionSettings Settings
