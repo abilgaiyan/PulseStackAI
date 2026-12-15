@@ -6,6 +6,7 @@ using OpenAI;
 using PulseStack.Abstractions.Chat;
 using PulseStack.Abstractions.Models;
 using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Abstractions.Runtime.Costing;
 using PulseStack.Providers.OpenRouter.Factories;
 using PulseStack.Providers.OpenRouter.Models;
 using PulseStack.Providers.OpenRouter.Options;
@@ -64,6 +65,8 @@ public static class OpenRouterServiceCollectionExtensions
                 OpenRouterModelCatalogSource>());
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IReportedCostExtractor, OpenRouterReportedCostExtractor>());
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModelPricingSource, OpenRouterModelPricingSource>());
 
         return services;
     }
