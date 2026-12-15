@@ -28,10 +28,12 @@ public static class AgentServiceCollectionExtensions
 
         services.TryAddSingleton<ICostCalculator, CostCalculator>();
         services.TryAddSingleton<ExecutionCostResolver>();
+        services.TryAddSingleton<ModelPricingSnapshotCache>();
+        services.TryAddSingleton<ModelPricingRefresher>();
         services.TryAddSingleton<IModelPricingProvider>(sp =>
-            sp.GetService<IModelPricingCatalog>() is { } catalog
-                ? new ModelPricingCatalogProvider(catalog)
-                : new UnconfiguredModelPricingProvider());
+            new ConfiguredFirstModelPricingProvider(
+                sp.GetRequiredService<ModelPricingSnapshotCache>(),
+                sp.GetService<IModelPricingCatalog>()));
 
         services.TryAddSingleton<IRuntimeEventDispatcher,
                                  RuntimeEventDispatcher>();
