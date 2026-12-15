@@ -1,4 +1,7 @@
 using System.Net;
+using PulseStack.Abstractions.Runtime.Costing;
+using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Agents.Runtime.Costing;
 using System.Text.Json;
 using PulseStack.Providers.OpenRouter.Models;
 using PulseStack.Providers.OpenRouter.Options;
@@ -83,6 +86,54 @@ public sealed class OpenRouterPricingDiscoveryTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => Create(http).GetPricingAsync(cancellation.Token));
         Assert.Null(handler.Method);
+    }
+
+    [Theory]
+    [InlineData("OpenRouter", "vendor/model", false, false, "0.00002625")]
+    [InlineData("openrouter", "VENDOR/MODEL", false, false, "0.00002625")]
+    [InlineData("OpenRouter", "vendor/model", true, false, "0.00002625")]
+    [InlineData("OpenRouter", "vendor/model", true, true, "0")]
+    [InlineData("OpenRouter", "vendor/missing", false, false, null)]
+    [InlineData("Other", "vendor/model", false, false, null)]
+    [InlineData("OpenRouter", "vendor/missing", false, true, "0")]
+    public async Task Discovered_rates_flow_through_execution_cost_resolution(
+        string provider, string model, bool partial, bool reported, string? expected)
+    {
+        var json = partial
+            ? """{"data":[{"id":"vendor/model","pricing":{"prompt":"0.00000125","completion":"0.00001","request":"0.01"}}]}"""
+            : """{"data":[{"id":"vendor/model","pricing":{"prompt":"0.00000125","completion":"0.00001"}}]}""";
+        using var http = new HttpClient(new Handler(json));
+        var prices = await Create(http).GetPricingAsync();
+        var resolver = new ExecutionCostResolver(
+            new ModelPricingCatalogProvider(new SnapshotCatalog(prices)), new CostCalculator());
+        var evidence = reported
+            ? new AICost { Source = AICostSource.ProviderReported, ReportedTotalCost = 0m }
+            : null;
+        var cost = resolver.Resolve(new AIUsage
+        {
+            Provider = provider, Model = model, PromptTokens = 5, CompletionTokens = 2
+        }, evidence);
+
+        if (expected is null)
+        {
+            Assert.Null(cost);
+            return;
+        }
+
+        var actual = Assert.IsType<AICost>(cost);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), actual.TotalCost);
+        Assert.Equal(reported ? AICostSource.ProviderReported : AICostSource.Estimated, actual.Source);
+        Assert.Equal(partial && !reported, actual.IsPartial);
+        if (reported)
+            Assert.Same(evidence, actual);
+    }
+
+    private sealed class SnapshotCatalog(IReadOnlyCollection<ModelPricing> prices) : IModelPricingCatalog
+    {
+        public ModelPricing? GetPricing(string provider, string model) =>
+            prices.SingleOrDefault(price =>
+                string.Equals(price.Provider, provider, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(price.Model, model, StringComparison.OrdinalIgnoreCase));
     }
 
     private static OpenRouterModelPricingSource Create(HttpClient http,
