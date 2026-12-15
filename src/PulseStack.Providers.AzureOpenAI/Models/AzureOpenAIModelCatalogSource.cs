@@ -4,7 +4,7 @@ using PulseStack.Providers.AzureOpenAI.Options;
 
 namespace PulseStack.Providers.AzureOpenAI.Models;
 
-public sealed class AzureOpenAIModelCatalogSource : IModelCatalogSource
+public sealed class AzureOpenAIModelCatalogSource : IModelCatalogSource, INamedModelSource
 {
     private const string ProviderName = "AzureOpenAI";
 
@@ -18,25 +18,18 @@ public sealed class AzureOpenAIModelCatalogSource : IModelCatalogSource
         _options = options.Value;
     }
 
+    public IReadOnlyCollection<NamedModelRegistration> GetNamedModels()
+        => _options.NamedModels;
+
     public IReadOnlyCollection<ProviderModelDescriptor> GetModels()
     {
-        if (_options.AvailableDeployments.Count == 0)
-        {
-            return
-            [
-                new ProviderModelDescriptor(
-                    ProviderName,
-                    _options.Deployment)
-            ];
-        }
+        var models = _options.AvailableDeployments.Count == 0
+            ? new[] { _options.Deployment }
+            : _options.AvailableDeployments.Where(model => !string.IsNullOrWhiteSpace(model));
 
-        return _options.AvailableDeployments
-            .Where(deployment =>
-                !string.IsNullOrWhiteSpace(deployment))
-            .Select(deployment =>
-                new ProviderModelDescriptor(
-                    ProviderName,
-                    deployment))
+        return models.Concat(_options.NamedModels.Select(model => model.Model))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(model => new ProviderModelDescriptor(ProviderName, model))
             .ToArray();
     }
 }

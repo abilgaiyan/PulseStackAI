@@ -5,7 +5,7 @@ using PulseStack.Providers.OpenRouter.Options;
 namespace PulseStack.Providers.OpenRouter.Models;
 
 public sealed class OpenRouterModelCatalogSource
-    : IModelCatalogSource
+    : IModelCatalogSource, INamedModelSource
 {
     private const string ProviderName = "OpenRouter";
 
@@ -19,25 +19,18 @@ public sealed class OpenRouterModelCatalogSource
         _options = options.Value;
     }
 
+    public IReadOnlyCollection<NamedModelRegistration> GetNamedModels()
+        => _options.NamedModels;
+
     public IReadOnlyCollection<ProviderModelDescriptor> GetModels()
     {
-        if (_options.AvailableModels.Count == 0)
-        {
-            return
-            [
-                new ProviderModelDescriptor(
-                    ProviderName,
-                    _options.Model)
-            ];
-        }
+        var models = _options.AvailableModels.Count == 0
+            ? new[] { _options.Model }
+            : _options.AvailableModels.Where(model => !string.IsNullOrWhiteSpace(model));
 
-        return _options.AvailableModels
-            .Where(model =>
-                !string.IsNullOrWhiteSpace(model))
-            .Select(model =>
-                new ProviderModelDescriptor(
-                    ProviderName,
-                    model))
+        return models.Concat(_options.NamedModels.Select(model => model.Model))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(model => new ProviderModelDescriptor(ProviderName, model))
             .ToArray();
     }
 }
