@@ -65,7 +65,7 @@ public sealed class ModelAssetFactory
         return new ModelAsset(
             id,
             new AssetUrn(configurationIdentity || options.Settings.Temperature.HasValue || options.Settings.MaxOutputTokens.HasValue
-                ? $"urn:pulsestack:model:configuration:{id.Value:D}"
+                ? $"urn:pulsestack:configured-model:{id.Value:D}"
                 : $"urn:pulsestack:model:{options.Provider}:{options.Model}"),
             options);
     }

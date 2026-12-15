@@ -66,6 +66,21 @@ public sealed class ConfiguredModelAssetTests
     }
 
     [Fact]
+    public void Configuration_urn_cannot_collide_with_legacy_provider_model_urn()
+    {
+        var factory = new ModelAssetFactory(new CollisionCatalog());
+        var id = AssetId.New();
+        var options = new ModelAssetOptions("configuration", id.Value.ToString("D"));
+        Assert.NotEqual(factory.Create(id, options).Urn, factory.CreateConfiguration(id, options).Urn);
+    }
+
+    private sealed class CollisionCatalog : IModelCatalog
+    {
+        public IReadOnlyCollection<ProviderModelDescriptor> GetModels() => [];
+        public bool Contains(string provider, string model) => true;
+    }
+
+    [Fact]
     public void Configured_identity_is_independent_of_settings_values()
     {
         var services = new ServiceCollection();
