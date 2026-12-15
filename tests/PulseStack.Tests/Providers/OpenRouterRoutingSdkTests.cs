@@ -237,6 +237,55 @@ public sealed class OpenRouterRoutingSdkTests
         }
     }
 
+    [Fact]
+    public async Task Concurrent_configured_and_legacy_clients_do_not_share_routing()
+    {
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        var factory = new OpenRouterChatClientFactory(
+            Microsoft.Extensions.Options.Options.Create(new OpenRouterOptions
+            {
+                ApiKey = "offline-test-key",
+                Endpoint = "https://offline.invalid/api/v1"
+            }), new HttpClientPipelineTransport(http));
+        using var enabled = factory.Create("openai/enabled",
+            new ProviderModelConfiguration("OpenRouter", 1, """{"allowFallbacks":true}"""));
+        using var disabled = factory.Create("openai/disabled",
+            new ProviderModelConfiguration("OpenRouter", 1, """{"allowFallbacks":false}"""));
+        using var legacy = factory.Create("openai/legacy");
+        var options = new ChatOptions { Temperature = 0.3f, MaxOutputTokens = 1024 };
+        var messages = new[] { new Microsoft.Extensions.AI.ChatMessage(ChatRole.User, "test") };
+        var responses = await Task.WhenAll(Enumerable.Range(0, 12).Select(i =>
+            Task.Run(() => ((i % 3) switch { 0 => enabled, 1 => disabled, _ => legacy })
+                .GetResponseAsync(messages, options))));
+        Assert.All(responses, response =>
+        {
+            Assert.Equal("answer", response.Text);
+            Assert.Equal(7L, response.Usage!.TotalTokenCount);
+        });
+        Assert.Null(options.RawRepresentationFactory);
+        Assert.Equal(12, handler.Bodies.Count);
+        foreach (var body in handler.Bodies)
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            switch (root.GetProperty("model").GetString())
+            {
+                case "openai/enabled":
+                    Assert.True(root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+                    break;
+                case "openai/disabled":
+                    Assert.False(root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+                    break;
+                case "openai/legacy":
+                    Assert.False(root.TryGetProperty("provider", out _));
+                    break;
+                default:
+                    throw new InvalidOperationException("Unexpected request model.");
+            }
+        }
+    }
+
     private sealed class OfflineResolver(IChatClientFactory factory) : IProviderResolver
     {
         public IChatClientFactory Resolve(string provider)
@@ -253,8 +302,9 @@ public sealed class OpenRouterRoutingSdkTests
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
-            using var document = JsonDocument.Parse(Bodies[^1]);
+            var body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            lock (Bodies) Bodies.Add(body);
+            using var document = JsonDocument.Parse(body);
             if (document.RootElement.TryGetProperty("stream", out var stream) && stream.GetBoolean())
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
