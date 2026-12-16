@@ -1,11 +1,12 @@
-# Application Operation & Invocation Architecture
+# Application Preparation, Operation & Invocation Architecture
 
-> **Application Operation is the integrated consumer boundary for executing one persisted Project; Application Invocation is the downstream boundary that hands one `RealizedApplication` to the existing Workflow Runtime.**
+> **Application Preparation loads and realizes a persisted Project without invocation. Application Operation coordinates preparation and invocation for integrated execution; Application Invocation hands the realized application to the existing Workflow Runtime.**
 
-This document describes two nested current authorities:
+This document describes three related current authorities:
 
-1. `IApplicationOperation` coordinates graph loading, realization, and invocation for a persisted Project.
+1. `IApplicationPreparer` coordinates graph loading and realization for a persisted Project without executing it.
 2. `IApplicationInvoker` invokes an already realized application by projecting an invocation request into a fresh `PipelineContext` and handing the realized `Workflow` to `IWorkflowRuntime`.
+3. `IApplicationOperation` coordinates those two authorities for integrated execution.
 
 The document stops at the Workflow Runtime handoff. Workflow-step execution, agent execution, provider execution, and language-specification semantics are outside its scope.
 
@@ -19,11 +20,11 @@ Project AssetDefinitionKey
         ▼
 IApplicationOperation
         │
-        ├── Graph Load
+        ├── IApplicationPreparer
+        │     ├── Graph Load
+        │     └── Realize
         │
-        ├── Realize
-        │
-        └── Invoke
+        └── IApplicationInvoker (on preparation success)
                  │
                  ▼
         ApplicationOperationResult
@@ -52,7 +53,38 @@ WorkflowExecutionResult
 ApplicationInvocationResult
 ```
 
-These are related but distinct responsibilities. Application Operation coordinates existing stage authorities; Application Invocation owns the handoff from a realized application into the existing Workflow Runtime.
+These are related but distinct responsibilities. Application Operation coordinates preparation and invocation; callers may also explicitly prepare and subsequently invoke within the same scope.
+
+## Explicit preparation boundary: IApplicationPreparer
+
+The public consumer contract in `PulseStack.Abstractions.Runtime.Application` is:
+
+```csharp
+Task<ApplicationPreparationResult> PrepareAsync(
+    AssetDefinitionKey projectKey,
+    CancellationToken cancellationToken = default);
+```
+
+Preparation is for an already stored and published Project. The scoped default implementation delegates to `IAIAssetGraphLoader`, then `IApplicationRealizer` only if loading succeeds. It passes the exact key, accepted graph and cancellation token to the reached stages. Stage exceptions and cancellation remain exceptional; preparation adds no independent cancellation precheck or exception translation.
+
+The closed result family is:
+
+```text
+ApplicationPreparationResult
+├── LoadOutcome        : exact non-success AIAssetGraphLoadResult
+├── RealizationOutcome : exact non-success ApplicationRealizationResult
+└── Success            : exact RealizedApplication
+```
+
+Both terminal stage outcomes reject null and successful upstream results; success requires a non-null realized application. No second prepared-object identity is created. Preparation takes no invocation request, creates no invocation context, does not execute the Workflow, and issues no agent model requests through the default realization path. Existing realization may construct model clients, allocate resources or bind dependencies; this is not a general no-I/O guarantee.
+
+The default preparer is registered scoped by `AddPulseStackAgents` using the existing non-overwriting registration convention. The default operation remains scoped and uses the registered preparer and invoker. Custom registrations are preserved.
+
+### Prepared application lifetime
+
+Keep the originating service provider and preparation scope alive throughout all explicit invocations, and use the matching invocation authority. Realized applications can retain dependencies obtained through that scope. Separate default preparations produce distinct realized application instances; there is no implicit cache or hosting layer.
+
+Sequential reuse preserves the exact realized instance, including any bound model-client script position, agent memory or other bound state. A fresh invocation context is not a guarantee of fresh agent-side state. Do not mutate the composed runtime Workflow while it is in use. No new cross-scope ownership, disposal or immutability contract is introduced.
 
 ## Integrated consumer boundary: IApplicationOperation
 
@@ -71,22 +103,16 @@ The caller supplies:
 - an `ApplicationInvocationRequest`;
 - an optional cancellation token.
 
-The operation then delegates to the existing authorities in sequence:
+The default operation delegates to the preparer, then invokes only on preparation success:
 
 ```text
 Project AssetDefinitionKey
         │
         ▼
-IAIAssetGraphLoader
+IApplicationPreparer (load → realize)
         │
         ▼
-AIAssetGraph
-        │
-        ▼
-IApplicationRealizer
-        │
-        ▼
-RealizedApplication
+RealizedApplication (success only)
         │
         ▼
 IApplicationInvoker
@@ -94,6 +120,8 @@ IApplicationInvoker
         ▼
 ApplicationInvocationResult
 ```
+
+Every call prepares anew through the configured authority; no reuse is implicit. A malformed custom preparation result is a contract failure (`InvalidOperationException`), not a synthesized stage outcome.
 
 `IApplicationOperation` does not replace any of those authorities and does not introduce another execution engine.
 
@@ -286,7 +314,7 @@ Consequently, an already-cancelled request is not reported as same-instance cont
 
 The same cancellation token is then handed to `IWorkflowRuntime`.
 
-Application Operation also passes its supplied cancellation token unchanged through graph loading, realization, and invocation.
+Application Operation passes the supplied cancellation token unchanged to preparation and invocation. The default preparer passes it unchanged to graph loading and realization; cancellation observation remains owned by the reached stages.
 
 ## Release invariant and failure preservation
 
@@ -327,9 +355,7 @@ It does not implement Workflow execution semantics.
 Likewise, Application Operation performs:
 
 ```text
-load
-  ↓
-realize
+prepare (load → realize)
   ↓
 invoke
 ```
@@ -341,9 +367,7 @@ The architecture therefore remains layered:
 ```text
 Persistent Project
         ↓
-Application Operation
-        ↓
-Application Realization
+Application Preparation (graph load → realization)
         ↓
 Application Invocation
         ↓
@@ -356,7 +380,9 @@ Workflow Execution
 
 | Boundary | Responsibility | Does not own |
 | --- | --- | --- |
-| `IApplicationOperation` | Coordinate load → realize → invoke for one persisted Project | graph-loading, realization, or runtime implementation |
+| `IApplicationPreparer` | Coordinate load → realize without invoking | graph-loading, realization, invocation implementation or hosting |
+| `ApplicationPreparationResult` | Preserve terminal load/realization outcomes or exact realized instance | durable prepared artifacts or new runtime identity |
+| `IApplicationOperation` | Coordinate preparation → invocation for one persisted Project | graph-loading, realization, or runtime implementation |
 | `ApplicationOperationResult` | Preserve terminal non-exceptional stage outcome | flatten stage-specific results |
 | `ApplicationInvocationRequest` | Carry string input and invocation items | mutable runtime execution state |
 | `IApplicationInvoker` | Coordinate invocation of a `RealizedApplication` | persistence, realization, Workflow execution semantics |
@@ -367,7 +393,7 @@ Workflow Execution
 
 ## Scope boundary
 
-This document owns the integrated application-operation and application-invocation boundaries.
+This document owns the application-preparation, integrated application-operation and application-invocation boundaries.
 
 It intentionally does not define:
 

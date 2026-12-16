@@ -186,6 +186,25 @@ else
         "exactly two attempts against one scripted client");
     Require(clients[0].Requests.All(request => request.Messages.Last() == "inspect press"),
         "input forwarded on both attempts");
+    var preparer = scope.ServiceProvider.GetRequiredService<IApplicationPreparer>();
+    var invoker = scope.ServiceProvider.GetRequiredService<IApplicationInvoker>();
+    var prepared = await preparer.PrepareAsync(projectKey);
+    if (prepared is not ApplicationPreparationResult.Success success)
+        throw new InvalidOperationException($"Unexpected preparation outcome: {prepared}");
+    Require(clients.Count == 2 && clients[1].Requests.Count == 0 && clients[1].RemainingResponses == 2,
+        "preparation does not invoke model");
+    Require(AssetDefinitionKey.From(success.Application.Project) == projectKey, "prepared Project provenance");
+    Require(AssetDefinitionKey.From(success.Application.EntryWorkflow) == workflowKey, "prepared Workflow provenance");
+    var explicitResult = await invoker.InvokeAsync(success.Application,
+        new ApplicationInvocationRequest("explicit inspection"));
+    Require(explicitResult.Success && explicitResult.FinalOutput == "inspection complete",
+        "explicit invocation output");
+    Require(explicitResult.Usage is { TotalTokens: 7, IsPartial: true }, "explicit invocation accounting");
+    Require(clients.Count == 2 && clients[1].Requests.Count == 2 && clients[1].RemainingResponses == 0,
+        "explicit invocation consumes only prepared client script");
+    Require(clients[1].Requests.All(request => request.Messages.Last() == "explicit inspection"),
+        "explicit invocation input");
+    Console.WriteLine("Prepared exact-package consumer invocation: PASS");
     Console.WriteLine("Scripted package consumer execution: PASS");
 }
 

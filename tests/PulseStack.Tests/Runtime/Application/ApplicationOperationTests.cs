@@ -22,7 +22,7 @@ public sealed class ApplicationOperationTests
         var loader = new StubGraphLoader(loadFailure);
         var realizer = new StubRealizer(CreateRealizationSuccess());
         var invoker = new StubInvoker(CreateInvocationResult(true));
-        var operation = new ApplicationOperation(loader, realizer, invoker);
+        var operation = new ApplicationOperation(new ApplicationPreparer(loader, realizer), invoker);
 
         var result = await operation.ExecuteAsync(Key(AssetType.Project), Request());
 
@@ -42,7 +42,7 @@ public sealed class ApplicationOperationTests
         var loader = new StubGraphLoader(new AIAssetGraphLoadResult.Success(graph));
         var realizer = new StubRealizer(realizationFailure);
         var invoker = new StubInvoker(CreateInvocationResult(true));
-        var operation = new ApplicationOperation(loader, realizer, invoker);
+        var operation = new ApplicationOperation(new ApplicationPreparer(loader, realizer), invoker);
 
         var result = await operation.ExecuteAsync(Key(AssetType.Project), Request());
 
@@ -63,7 +63,7 @@ public sealed class ApplicationOperationTests
         var loader = new StubGraphLoader(new AIAssetGraphLoadResult.Success(graph));
         var realizer = new StubRealizer(new ApplicationRealizationResult.Success(application));
         var invoker = new StubInvoker(invocationResult);
-        var operation = new ApplicationOperation(loader, realizer, invoker);
+        var operation = new ApplicationOperation(new ApplicationPreparer(loader, realizer), invoker);
         var request = Request();
 
         var result = await operation.ExecuteAsync(Key(AssetType.Project), request);
@@ -82,7 +82,7 @@ public sealed class ApplicationOperationTests
         var loader = new StubGraphLoader(new AIAssetGraphLoadResult.Success(Graph()));
         var realizer = new StubRealizer(CreateRealizationSuccess());
         var invoker = new StubInvoker(CreateInvocationResult(true));
-        var operation = new ApplicationOperation(loader, realizer, invoker);
+        var operation = new ApplicationOperation(new ApplicationPreparer(loader, realizer), invoker);
 
         await operation.ExecuteAsync(Key(AssetType.Project), Request(), source.Token);
 
@@ -98,7 +98,7 @@ public sealed class ApplicationOperationTests
         var loader = new StubGraphLoader(expected);
         var realizer = new StubRealizer(CreateRealizationSuccess());
         var invoker = new StubInvoker(CreateInvocationResult(true));
-        var operation = new ApplicationOperation(loader, realizer, invoker);
+        var operation = new ApplicationOperation(new ApplicationPreparer(loader, realizer), invoker);
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
             () => operation.ExecuteAsync(Key(AssetType.Project), Request()));
@@ -115,7 +115,7 @@ public sealed class ApplicationOperationTests
         var loader = new StubGraphLoader(new AIAssetGraphLoadResult.Success(Graph()));
         var realizer = new StubRealizer(expected);
         var invoker = new StubInvoker(CreateInvocationResult(true));
-        var operation = new ApplicationOperation(loader, realizer, invoker);
+        var operation = new ApplicationOperation(new ApplicationPreparer(loader, realizer), invoker);
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
             () => operation.ExecuteAsync(Key(AssetType.Project), Request()));
@@ -131,7 +131,7 @@ public sealed class ApplicationOperationTests
         var loader = new StubGraphLoader(new AIAssetGraphLoadResult.Success(Graph()));
         var realizer = new StubRealizer(CreateRealizationSuccess());
         var invoker = new StubInvoker(expected);
-        var operation = new ApplicationOperation(loader, realizer, invoker);
+        var operation = new ApplicationOperation(new ApplicationPreparer(loader, realizer), invoker);
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
             () => operation.ExecuteAsync(Key(AssetType.Project), Request()));
@@ -145,7 +145,7 @@ public sealed class ApplicationOperationTests
         var loader = new StubGraphLoader(new AIAssetGraphLoadResult.Success(Graph()));
         var realizer = new StubRealizer(CreateRealizationSuccess());
         var invoker = new StubInvoker(CreateInvocationResult(true));
-        var operation = new ApplicationOperation(loader, realizer, invoker);
+        var operation = new ApplicationOperation(new ApplicationPreparer(loader, realizer), invoker);
         var key = Key(AssetType.Project);
         var request = Request();
 
@@ -155,6 +155,169 @@ public sealed class ApplicationOperationTests
         loader.CallCount.Should().Be(2);
         realizer.CallCount.Should().Be(2);
         invoker.CallCount.Should().Be(2);
+    }
+
+    [Fact]
+    public void Constructor_ShouldRejectNullPreparationOrInvocationAuthority()
+    {
+        var preparer = new StubPreparer((_, _) => throw new NotSupportedException());
+        var invoker = new StubInvoker(CreateInvocationResult(true));
+
+        new Action(() => new ApplicationOperation(null!, invoker))
+            .Should().Throw<ArgumentNullException>()
+            .Which.ParamName.Should().Be("preparer");
+
+        new Action(() => new ApplicationOperation(preparer, null!))
+            .Should().Throw<ArgumentNullException>()
+            .Which.ParamName.Should().Be("invoker");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_ShouldMapCustomPreparationTerminalResultWithoutInvoking(bool atLoad)
+    {
+        var loadFailure = new AIAssetGraphLoadResult.RootDefinitionUnavailable(
+            new AIAssetGraphRootDefinitionUnavailableContext(Key(AssetType.Project)));
+        var realizationFailure = new ApplicationRealizationResult.UnsupportedRoot(
+            new ApplicationRealizationUnsupportedRootContext(Key(AssetType.Library)));
+        ApplicationPreparationResult preparationResult = atLoad
+            ? new ApplicationPreparationResult.LoadOutcome(loadFailure)
+            : new ApplicationPreparationResult.RealizationOutcome(realizationFailure);
+        var preparer = new StubPreparer((_, _) => Task.FromResult(preparationResult));
+        var invoker = new StubInvoker(CreateInvocationResult(true));
+        var operation = new ApplicationOperation(preparer, invoker);
+
+        var result = await operation.ExecuteAsync(Key(AssetType.Project), Request());
+
+        if (atLoad)
+        {
+            result.Should().BeOfType<ApplicationOperationResult.LoadOutcome>()
+                .Subject.Result.Should().BeSameAs(loadFailure);
+        }
+        else
+        {
+            result.Should().BeOfType<ApplicationOperationResult.RealizationOutcome>()
+                .Subject.Result.Should().BeSameAs(realizationFailure);
+        }
+        preparer.CallCount.Should().Be(1);
+        invoker.CallCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_ShouldAwaitCustomPreparerAndForwardExactApplicationRequestAndToken(
+        bool alreadyCanceled)
+    {
+        using var source = new CancellationTokenSource();
+        if (alreadyCanceled) source.Cancel();
+
+        var key = Key(AssetType.Project);
+        var request = Request();
+        var application = RealizedApplication();
+        var invocationResult = CreateInvocationResult(true);
+        var pendingPreparation = new TaskCompletionSource<ApplicationPreparationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var preparer = new StubPreparer((observedKey, token) =>
+        {
+            observedKey.Should().Be(key);
+            token.Should().Be(source.Token);
+            return pendingPreparation.Task;
+        });
+        var invoker = new StubInvoker(invocationResult);
+        var operation = new ApplicationOperation(preparer, invoker);
+
+        var pendingOperation = operation.ExecuteAsync(key, request, source.Token);
+
+        preparer.CallCount.Should().Be(1);
+        invoker.CallCount.Should().Be(0);
+        pendingOperation.IsCompleted.Should().BeFalse();
+
+        pendingPreparation.SetResult(new ApplicationPreparationResult.Success(application));
+        var result = await pendingOperation.WaitAsync(TimeSpan.FromSeconds(10));
+
+        result.Should().BeOfType<ApplicationOperationResult.InvocationOutcome>()
+            .Subject.Result.Should().BeSameAs(invocationResult);
+        invoker.CallCount.Should().Be(1);
+        invoker.ObservedApplication.Should().BeSameAs(application);
+        invoker.ObservedRequest.Should().BeSameAs(request);
+        invoker.ObservedToken.Should().Be(source.Token);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldRejectMalformedCustomPreparationResultWithoutInvoking()
+    {
+        var preparer = new StubPreparer((_, _) =>
+            Task.FromResult<ApplicationPreparationResult>(null!));
+        var invoker = new StubInvoker(CreateInvocationResult(true));
+        var operation = new ApplicationOperation(preparer, invoker);
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => operation.ExecuteAsync(Key(AssetType.Project), Request()));
+
+        thrown.Message.Should().Be("The application preparer returned an invalid preparation result.");
+        preparer.CallCount.Should().Be(1);
+        invoker.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldPropagateExactCustomPreparationException()
+    {
+        var expected = new InvalidOperationException("preparation failure");
+        var preparer = new StubPreparer((_, _) =>
+            Task.FromException<ApplicationPreparationResult>(expected));
+        var invoker = new StubInvoker(CreateInvocationResult(true));
+        var operation = new ApplicationOperation(preparer, invoker);
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => operation.ExecuteAsync(Key(AssetType.Project), Request()));
+
+        thrown.Should().BeSameAs(expected);
+        invoker.CallCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_ShouldPreserveDelegatedCancellation(bool atPreparation)
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var application = RealizedApplication();
+        var preparer = new StubPreparer((_, token) =>
+        {
+            token.Should().Be(source.Token);
+            return atPreparation
+                ? Task.FromCanceled<ApplicationPreparationResult>(token)
+                : Task.FromResult<ApplicationPreparationResult>(
+                    new ApplicationPreparationResult.Success(application));
+        });
+        var invoker = new StubInvoker(new OperationCanceledException(source.Token));
+        var operation = new ApplicationOperation(preparer, invoker);
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => operation.ExecuteAsync(Key(AssetType.Project), Request(), source.Token));
+
+        thrown.CancellationToken.Should().Be(source.Token);
+        preparer.CallCount.Should().Be(1);
+        invoker.CallCount.Should().Be(atPreparation ? 0 : 1);
+        if (!atPreparation) invoker.ObservedToken.Should().Be(source.Token);
+    }
+
+    private sealed class StubPreparer(
+        Func<AssetDefinitionKey, CancellationToken, Task<ApplicationPreparationResult>> prepare)
+        : IApplicationPreparer
+    {
+        public int CallCount { get; private set; }
+
+        public Task<ApplicationPreparationResult> PrepareAsync(
+            AssetDefinitionKey projectKey,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return prepare(projectKey, cancellationToken);
+        }
     }
 
     private static AIAssetGraph Graph() =>

@@ -1,8 +1,8 @@
 # Build and Execute a Declarative Application
 
-> **Author stable AI Asset definitions, persist them, publish them, and execute the persisted Project through `IApplicationOperation`.**
+> **Author stable AI Asset definitions, persist and publish them, then execute through `IApplicationOperation` or explicitly prepare and invoke.**
 
-This guide teaches one current public consumer path through PulseStackAI:
+This guide teaches the integrated public consumer path through PulseStackAI, followed by its explicit preparation alternative:
 
 ```text
 Author
@@ -378,7 +378,7 @@ Exceptions and cancellation remain separate from these non-exceptional operation
 
 ## What IApplicationOperation coordinates
 
-Developer code should remain at the integrated boundary:
+Use the integrated boundary for ordinary one-call execution:
 
 ```text
 Project AssetDefinitionKey
@@ -390,19 +390,55 @@ IApplicationOperation.ExecuteAsync(...)
 ApplicationOperationResult
 ```
 
-Internally, the framework coordinates the already-defined architecture:
+Internally, the default operation calls `IApplicationPreparer` (graph load → realization) and, only on success, `IApplicationInvoker`. Each call prepares anew and then invokes. Normal consumer code should not reproduce the lower-level stages manually.
 
-```text
-Graph Load
-    ↓
-Application Realization
-    ↓
-Application Invocation
-    ↓
-Workflow Runtime
+## 11. Alternatively, prepare once and invoke explicitly
+
+Use this path when you need to separate preparation from execution or reuse the same realized application sequentially. This is an alternative to steps 9–10: the Project must already be stored and published.
+
+```csharp
+using PulseStack.Abstractions.Runtime.Application;
+using PulseStack.Abstractions.Runtime.Invocation.Application;
+
+await using var preparationScope = provider.CreateAsyncScope();
+
+var preparer = preparationScope.ServiceProvider
+    .GetRequiredService<IApplicationPreparer>();
+var invoker = preparationScope.ServiceProvider
+    .GetRequiredService<IApplicationInvoker>();
+
+var preparation = await preparer.PrepareAsync(projectKey);
+
+switch (preparation)
+{
+    case ApplicationPreparationResult.LoadOutcome load:
+        Console.WriteLine($"Application graph could not be loaded: {load.Result}");
+        break;
+
+    case ApplicationPreparationResult.RealizationOutcome realization:
+        Console.WriteLine($"Application could not be realized: {realization.Result}");
+        break;
+
+    case ApplicationPreparationResult.Success prepared:
+        var first = await invoker.InvokeAsync(
+            prepared.Application,
+            new ApplicationInvocationRequest("Analyze the first proposal."));
+
+        var second = await invoker.InvokeAsync(
+            prepared.Application,
+            new ApplicationInvocationRequest("Analyze the next proposal."));
+
+        Console.WriteLine(first.FinalOutput);
+        Console.WriteLine(second.FinalOutput);
+        break;
+}
 ```
 
-Those stages are useful for understanding diagnostics and architecture, but normal consumer code should not reproduce that chain manually.
+Preparation can construct model clients and bind dependencies, but it does not run the Workflow or issue model requests through the default realization path. It returns the exact realized application, not a durable prepared artifact. Handle invocation results (including unsuccessful execution) separately from preparation outcomes; exceptions and cancellation propagate separately.
+
+Keep the originating scope and service provider alive, use the invoker from that scope, and await an invocation before invoking the same instance again. Same-instance overlap is rejected. Each admitted invocation gets a fresh runtime context, but model-client state or bound agent memory can persist; do not mutate the realized Workflow during execution. Prepare again for a distinct default realized instance. No cache, cross-scope transfer or hosting facility is provided.
+
+See [Application Preparation, Operation & Invocation](../architecture/application-operation.md) for the contract and lifetime rules.
 
 ## Complete lifecycle
 
@@ -450,7 +486,7 @@ This guide intentionally does not teach:
 - Application Language or specification reconciliation;
 - manual `IAIAssetGraphLoader` usage as the normal execution path;
 - manual `IApplicationRealizer` usage;
-- manual `IApplicationInvoker` usage;
+- application hosting, caching or cross-scope reuse;
 - internal composers, resolvers, or step executors;
 - Agent Runtime internals;
 - tool or provider internals;

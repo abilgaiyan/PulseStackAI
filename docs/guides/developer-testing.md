@@ -131,9 +131,32 @@ if (outcome is ApplicationOperationResult.InvocationOutcome invocation)
 
 For file-backed tests, dispose the authoring provider, build another provider against the same storage/catalog directories and supply the scripted model registration again. The response factories are configuration of the executing test process, not persisted AI Asset content.
 
-A two-attempt retry with a failing first factory and a successful second factory should finish successfully with the reported successful-attempt usage, marked partial when the failed attempt had no usage. Exhaustion preserves the terminal unsuccessful step outcome. Active invocation cancellation propagates separately; a later explicit invocation can realize a fresh script using the same persisted Project key.
+A two-attempt retry with a failing first factory and a successful second factory should finish successfully with the reported successful-attempt usage, marked partial when the failed attempt had no usage. Exhaustion preserves the terminal unsuccessful step outcome. Active invocation cancellation propagates separately; a later integrated execution of the same persisted Project key prepares a fresh application and script.
 
 Test application business behavior, rather than duplicating internal runtime stages. Existing failure, cancellation and accounting contracts continue to apply.
+
+### Test explicit preparation and sequential reuse
+
+Resolve `IApplicationPreparer` and `IApplicationInvoker` in the same live execution scope. The scripted client factory can be reached during preparation, but its recorded requests must remain empty and its responses unconsumed until invocation. For example, with a one-Agent persisted test application and a fresh client per realization:
+
+```csharp
+await using var preparationScope = provider.CreateAsyncScope();
+var preparer = preparationScope.ServiceProvider.GetRequiredService<IApplicationPreparer>();
+var invoker = preparationScope.ServiceProvider.GetRequiredService<IApplicationInvoker>();
+
+var outcome = await preparer.PrepareAsync(projectKey);
+if (outcome is not ApplicationPreparationResult.Success prepared)
+    throw new InvalidOperationException($"Preparation failed: {outcome}");
+
+var first = await invoker.InvokeAsync(prepared.Application,
+    new ApplicationInvocationRequest("inspect press"));
+var second = await invoker.InvokeAsync(prepared.Application,
+    new ApplicationInvocationRequest("inspect lathe"));
+```
+
+Supply sufficient scripted responses for both invocations. Assert the request count before and after each invocation, independent outputs/usage, and independent clients for separate preparations. The same prepared instance retains its script position; fresh invocation contexts do not reset it. Same-instance overlapping calls are rejected. In-flight cancellation releases invocation occupancy, but does not restore a consumed scripted response.
+
+See the [declarative application guide](declarative-application.md#11-alternatively-prepare-once-and-invoke-explicitly) for lifetime and outcome handling.
 
 ## 5. Verify the exact NuGet consumer path
 
@@ -149,12 +172,12 @@ Then supply the exact `package-production.json` path printed by production:
 ./scripts/tests/ScriptedPackageConsumer.Conformance.ps1 -ManifestPath "<staging>/package-production.json"
 ```
 
-The probe publishes the verified artifact set into a private temporary directory feed, creates an independent .NET 10 consumer with exact NuGet version ranges and an isolated package cache, verifies the restored framework package hashes, and runs preparation and execution in separate OS processes. It uses the `PulseStack.Abstractions`, `PulseStack.Core` and `PulseStack.Agents` packages directly with no project references or internal APIs.
+The probe publishes the verified artifact set into a private temporary directory feed, creates an independent .NET 10 consumer with exact NuGet version ranges and an isolated package cache, verifies the restored framework package hashes, and runs definition authoring/storage/publication and execution in separate OS processes. The execution process exercises integrated execution and explicit preparation plus invocation using the persisted key, verifying that application preparation consumes no scripted requests. It uses the `PulseStack.Abstractions`, `PulseStack.Core` and `PulseStack.Agents` packages directly with no project references or internal APIs.
 
 The probe permits NuGet.org access for third-party dependency restore. Execution uses no live LLM provider, provider credentials or model network calls. Temporary consumer files are removed when the probe exits. The framework CI runs this gate after package production.
 
 ## Scope and limitations
 
-F04 verifies the scripted client, model composition, ordinary Agent execution, text-based tool-loop execution, accounting, failure diagnostics, persisted sequential Workflow execution, retry/cancellation outcomes, and exact-package application restart execution.
+F04 verifies the scripted client, model composition, ordinary Agent execution, text-based tool-loop execution, accounting, failure diagnostics, persisted sequential Workflow execution, retry/cancellation outcomes, and exact-package application restart execution. F05 extends this evidence with non-invoking preparation, explicit invocation, sequential reuse, independent preparations, cancellation and same-instance overlap rejection; the exact-package gate also verifies the explicit public path.
 
 It does not replace provider integration tests, guarantee live-model answers, implement native function-call execution, force a production model identity override, simulate network timing, or supply arbitrary concurrent response ordering. Tools or other application dependencies that perform I/O must be configured independently for an offline test.

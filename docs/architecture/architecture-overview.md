@@ -13,6 +13,7 @@ Definition and execution remain separate concerns:
 - **Definition** describes application identity, composition, references, and workflow intent.
 - **Persistence and resolution** make those definitions durable and discoverable.
 - **Realization** converts an accepted declarative graph into the runtime representation required for execution.
+- **Application preparation** coordinates graph loading and realization without invocation.
 - **Execution** runs the realized workflow through the workflow and agent runtimes.
 - **Provider integrations** supply concrete AI-provider behavior behind framework composition boundaries.
 
@@ -42,7 +43,7 @@ Aggregate Graph Loading
 Application Realization
         │
         ▼
-Application Operation
+Application Invocation
         │
         ▼
 Workflow Runtime
@@ -156,13 +157,10 @@ Internally, the current operation coordinates the existing authorities:
 Project AssetDefinitionKey
         │
         ▼
-IAIAssetGraphLoader
+IApplicationPreparer (graph load → realization)
         │
         ▼
-IApplicationRealizer
-        │
-        ▼
-IApplicationInvoker
+IApplicationInvoker (on success)
         │
         ▼
 ApplicationOperationResult
@@ -171,6 +169,12 @@ ApplicationOperationResult
 `ApplicationOperationResult` preserves the stage that produced the terminal non-exceptional outcome: graph loading, realization, or invocation.
 
 The operation is coordination, not a second execution engine. Actual workflow execution remains owned by the invocation/runtime path.
+
+## Explicit application preparation
+
+The public scoped `IApplicationPreparer.PrepareAsync(projectKey, cancellationToken)` composes loading and realization without invocation. Its `ApplicationPreparationResult` preserves non-success load/realization outcomes or the exact `RealizedApplication` instance. Callers can invoke that instance sequentially with `IApplicationInvoker`, using the originating live scope and provider. Separate preparations produce distinct default instances. Preparation is not a durable artifact, host, or cache.
+
+See [Application Preparation, Operation & Invocation](application-operation.md) for scope, lifetime, result and coordination semantics.
 
 ## Invocation and workflow runtime
 
@@ -244,15 +248,15 @@ IApplicationOperation.ExecuteAsync(...)
 ApplicationOperationResult
 ```
 
-Applications may use lower-level boundaries when they specifically need those contracts, but ordinary execution does not require consumers to duplicate the coordination already owned by `IApplicationOperation`.
+For explicit preparation or sequential reuse, callers instead use `IApplicationPreparer` followed by `IApplicationInvoker`. Neither path requires manual graph loading or realization coordination.
 
 ## Solution responsibilities
 
 The current architecture is distributed across the framework packages rather than implemented by one monolithic runtime.
 
-- **PulseStack.Abstractions** defines AI Assets and the public persistence, graph-loading, realization, invocation, operation, workflow-runtime, and related contracts.
+- **PulseStack.Abstractions** defines AI Assets and the public persistence, graph-loading, realization, preparation, invocation, operation, workflow-runtime, and related contracts.
 - **PulseStack.Core** provides foundational asset, persistence, catalog, graph-loading, realization, invocation, and runtime services.
-- **PulseStack.Agents** provides agent/workflow execution composition and the integrated application-operation coordination.
+- **PulseStack.Agents** provides agent/workflow execution composition and the application preparation and integrated operation coordination.
 - **PulseStack.Tools** provides tool-related framework composition.
 - **PulseStack.Providers.*** packages provide concrete provider integrations.
 
