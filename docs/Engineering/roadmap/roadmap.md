@@ -435,8 +435,8 @@ The following delivery sequence extends the existing architecture rather than re
 | F02.2 — Token usage | Integrated |
 | F02.3 — Execution cost | Integrated (PR #72; main CI passed) |
 | F03 — Provider plugins and model configuration | Integrated — F03.1–F03.4 (PRs #73–#76); main CI #129 passed |
-| F04 — Developer testing support | Implemented and feature-verified — CI #144; main integration pending |
-| F05 — Application preparation | Planned |
+| F04 — Developer testing support | Integrated (PR #77; main CI #149 passed) |
+| F05 — Application preparation | In progress — [F05.1 contract and repository inventory](../milestone/f05-application-preparation-contract.md) |
 | F06–F10 — Code-first facade, identity, evolution, examples and preview consumption | Planned |
 | F11–F15 — Labelled outputs, conditions, typed tools, structured I/O and streaming | Planned |
 | F16–F22 — Practical RAG, native function calling, memory, approval, policies, MCP and operations | Planned |
