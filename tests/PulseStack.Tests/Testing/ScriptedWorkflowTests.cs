@@ -384,6 +384,118 @@ public sealed class ScriptedWorkflowTests
         }
     }
 
+    [Fact]
+    public async Task Persisted_application_preparation_is_non_invoking_and_supports_explicit_reuse()
+    {
+        var directory = Directory.CreateTempSubdirectory("pulsestack-prepared-");
+        try
+        {
+            AssetDefinitionKey projectKey;
+            await using (var authoring = BuildProvider(directory.FullName,
+                () => throw new InvalidOperationException("Authoring must not realize a model.")))
+            {
+                var model = authoring.GetRequiredService<ModelAssetFactory>().Create(
+                    Id("10000000-0000-0000-0000-000000000001"),
+                    new ModelAssetOptions("Scripted", "offline"));
+                var agent = new AgentDefinitionFactory().Create(
+                    Id("10000000-0000-0000-0000-000000000002"),
+                    new AgentDefinitionOptions
+                    {
+                        Name = "Inspector",
+                        Goal = "Inspect the supplied machine status.",
+                        Role = "Inspector",
+                        Model = Reference(model)
+                    });
+                var workflow = authoring.GetRequiredService<WorkflowAssetFactory>().Create(
+                    Id("10000000-0000-0000-0000-000000000003"),
+                    new IdentityCompleteWorkflowAssetOptions
+                    {
+                        Name = "Inspection workflow",
+                        Steps =
+                        [
+                            DurableWorkflowStep.Run(
+                                new WorkflowStepId(Guid.Parse("20000000-0000-0000-0000-000000000001")),
+                                Reference(agent))
+                        ]
+                    });
+                var project = authoring.GetRequiredService<ProjectAssetFactory>().Create(
+                    Id("10000000-0000-0000-0000-000000000004"),
+                    new ProjectAssetOptions
+                    {
+                        Name = "Inspection application",
+                        EntryWorkflow = Reference(workflow),
+                        OwnedAssets = [Reference(model), Reference(agent), Reference(workflow)]
+                    });
+                await PersistAndPublishAsync(authoring, [model, agent, workflow, project]);
+                projectKey = AssetDefinitionKey.From(project);
+            }
+
+            var clients = new List<ScriptedChatClient>();
+            await using var execution = BuildProvider(directory.FullName, () =>
+            {
+                var client = ScriptedChatClient.FromResponses([
+                    () => Response("first inspection", 5, 2),
+                    () => Response("second inspection", 8, 3)]);
+                clients.Add(client);
+                return client;
+            });
+            await using var scope = execution.CreateAsyncScope();
+            var preparer = scope.ServiceProvider.GetRequiredService<IApplicationPreparer>();
+            var invoker = scope.ServiceProvider.GetRequiredService<IApplicationInvoker>();
+
+            var first = Assert.IsType<ApplicationPreparationResult.Success>(
+                await preparer.PrepareAsync(projectKey)).Application;
+            var second = Assert.IsType<ApplicationPreparationResult.Success>(
+                await preparer.PrepareAsync(projectKey)).Application;
+
+            Assert.NotSame(first, second);
+            Assert.Equal(projectKey, AssetDefinitionKey.From(first.Project));
+            Assert.Equal(projectKey, AssetDefinitionKey.From(second.Project));
+            Assert.Equal(2, clients.Count);
+            Assert.NotSame(clients[0], clients[1]);
+            Assert.All(clients, client =>
+            {
+                Assert.Empty(client.Requests);
+                Assert.Equal(2, client.RemainingResponses);
+            });
+
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+            var cancellation = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => invoker.InvokeAsync(first, new ApplicationInvocationRequest("canceled"), canceled.Token));
+            Assert.Equal(canceled.Token, cancellation.CancellationToken);
+            Assert.Empty(clients[0].Requests);
+
+            var firstResult = await invoker.InvokeAsync(first, new ApplicationInvocationRequest("inspect press"));
+            var secondResult = await invoker.InvokeAsync(first, new ApplicationInvocationRequest("inspect lathe"));
+            var independentResult = await invoker.InvokeAsync(second, new ApplicationInvocationRequest("inspect mill"));
+
+            Assert.True(firstResult.Success);
+            Assert.True(secondResult.Success);
+            Assert.True(independentResult.Success);
+            Assert.Equal("first inspection", firstResult.FinalOutput);
+            Assert.Equal("second inspection", secondResult.FinalOutput);
+            Assert.Equal("first inspection", independentResult.FinalOutput);
+            Assert.Single(firstResult.Steps);
+            Assert.Single(secondResult.Steps);
+            Assert.Single(independentResult.Steps);
+            Assert.Equal(7L, Assert.IsType<AIUsage>(firstResult.Usage).TotalTokens);
+            Assert.Equal(11L, Assert.IsType<AIUsage>(secondResult.Usage).TotalTokens);
+            Assert.Equal(7L, Assert.IsType<AIUsage>(independentResult.Usage).TotalTokens);
+            Assert.Collection(clients[0].Requests,
+                request => Assert.Equal("inspect press", request.Messages.Last()),
+                request => Assert.Equal("inspect lathe", request.Messages.Last()));
+            Assert.Equal("inspect mill", Assert.Single(clients[1].Requests).Messages.Last());
+            Assert.Equal(0, clients[0].RemainingResponses);
+            Assert.Equal(1, clients[1].RemainingResponses);
+            Assert.Equal(2, clients.Count);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static ServiceProvider BuildProvider(string root, Func<ScriptedChatClient> createClient)
     {
         var services = new ServiceCollection();
