@@ -28,6 +28,15 @@ jobs:
       - name: Verify and produce development packages
         shell: pwsh
         run: ./scripts/Pack-Packages.ps1 -ProductionKind Development
+      - name: Verify scripted exact-package consumer
+        shell: pwsh
+        run: |
+          $sourceCommit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve source commit' }
+          $manifests = @(Get-ChildItem artifacts/packages/staging -Recurse -File -Filter package-production.json |
+            Where-Object { $_.Directory.Name.EndsWith("-dev.$sourceCommit", [StringComparison]::Ordinal) })
+          if ($manifests.Count -ne 1) { throw 'Expected exactly one manifest for the checked-out commit' }
+          ./scripts/tests/ScriptedPackageConsumer.Conformance.ps1 -ManifestPath $manifests[0].FullName
       - name: Verify provider configuration across separate test processes
         shell: pwsh
         run: |

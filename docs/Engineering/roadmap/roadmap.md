@@ -434,8 +434,8 @@ The following delivery sequence extends the existing architecture rather than re
 | F02.1 — Execution duration | Integrated |
 | F02.2 — Token usage | Integrated |
 | F02.3 — Execution cost | Integrated (PR #72; main CI passed) |
-| F03 — Provider plugins and model configuration | In progress — F03.1–F03.3 integrated (PRs #73–#75); F03.4 OpenRouter provider-specific configuration verified on feature branch, closure pending |
-| F04 — Developer testing support | Planned |
+| F03 — Provider plugins and model configuration | Integrated — F03.1–F03.4 (PRs #73–#76); main CI #129 passed |
+| F04 — Developer testing support | Implemented and feature-verified — CI #144; main integration pending |
 | F05 — Application preparation | Planned |
 | F06–F10 — Code-first facade, identity, evolution, examples and preview consumption | Planned |
 | F11–F15 — Labelled outputs, conditions, typed tools, structured I/O and streaming | Planned |
@@ -446,7 +446,9 @@ OpenRouter discovery, snapshot refresh and aggregate accounting. See the
 [execution accounting guide](../../guides/execution-accounting.md).
 Feature-branch CI is not a public release or main integration claim.
 
-F03.4 establishes typed OpenRouter routing authoring, immutable provider-owned configuration, canonical persistence, configured-client realization, ordinary and streaming requests, concurrent isolation and ordinary agent tool-loop accounting. See the [named model guide](../../guides/named-models.md#provider-specific-model-configuration). Separate-process restart and offline SDK execution are verified (feature CI #126); final integration remains outstanding. Other provider-specific settings are deferred; existing common settings remain supported.
+F03.4 establishes typed OpenRouter routing authoring, immutable provider-owned configuration, canonical persistence, configured-client realization, ordinary and streaming requests, concurrent isolation and ordinary agent tool-loop accounting. See the [named model guide](../../guides/named-models.md#provider-specific-model-configuration). Separate-process restart and offline SDK execution are verified (feature CI #126); integrated by PR #76; main CI #129 passed. Other provider-specific settings are deferred; existing common settings remain supported.
+
+F04 provides the scripted chat client and explicit offline model registration in the existing Core package. The feature gate verifies 26 scripted regression cases, persistent workflow and application failure/cancellation semantics, and an exact-package consumer across two OS processes (feature CI #144). See the [developer testing guide](../../guides/developer-testing.md). Production-model overrides, native function execution and provider-specific simulation are outside this slice.
 
 ---
 

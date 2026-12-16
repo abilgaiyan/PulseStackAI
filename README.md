@@ -210,6 +210,7 @@ MeridianWorks is external development-package consumption and application confor
 | Understand Workflow execution | [Workflow Runtime](docs/architecture/workflow-runtime.md) |
 | Build a persisted declarative application | [Declarative Application Guide](docs/guides/declarative-application.md) |
 | Configure execution accounting | [Execution Accounting Guide](docs/guides/execution-accounting.md) |
+| Test agents, workflows and applications offline | [Developer Testing Guide](docs/guides/developer-testing.md) |
 | Consume development packages | [Development Package Guide](docs/guides/development-packages.md) |
 | Inspect external reference evidence | [MeridianWorks Reference Application](docs/reference/meridianworks.md) |
 | Review historical decisions and milestone records | [Engineering](docs/Engineering/) |
