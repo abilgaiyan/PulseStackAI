@@ -496,6 +496,113 @@ public sealed class ScriptedWorkflowTests
         }
     }
 
+    [Fact]
+    public async Task Prepared_application_rejects_overlap_and_recovers_after_inflight_cancellation()
+    {
+        var directory = Directory.CreateTempSubdirectory("pulsestack-prepared-overlap-");
+        try
+        {
+            AssetDefinitionKey projectKey;
+            await using (var authoring = BuildProvider(directory.FullName,
+                () => throw new InvalidOperationException("Authoring must not realize a model.")))
+            {
+                var model = authoring.GetRequiredService<ModelAssetFactory>().Create(
+                    Id("10000000-0000-0000-0000-000000000001"),
+                    new ModelAssetOptions("Scripted", "offline"));
+                var agent = new AgentDefinitionFactory().Create(
+                    Id("10000000-0000-0000-0000-000000000002"),
+                    new AgentDefinitionOptions
+                    {
+                        Name = "Inspector",
+                        Goal = "Inspect the supplied machine status.",
+                        Role = "Inspector",
+                        Model = Reference(model)
+                    });
+                var workflow = authoring.GetRequiredService<WorkflowAssetFactory>().Create(
+                    Id("10000000-0000-0000-0000-000000000003"),
+                    new IdentityCompleteWorkflowAssetOptions
+                    {
+                        Name = "Inspection workflow",
+                        Steps =
+                        [
+                            DurableWorkflowStep.Run(
+                                new WorkflowStepId(Guid.Parse("20000000-0000-0000-0000-000000000001")),
+                                Reference(agent))
+                        ]
+                    });
+                var project = authoring.GetRequiredService<ProjectAssetFactory>().Create(
+                    Id("10000000-0000-0000-0000-000000000004"),
+                    new ProjectAssetOptions
+                    {
+                        Name = "Inspection application",
+                        EntryWorkflow = Reference(workflow),
+                        OwnedAssets = [Reference(model), Reference(agent), Reference(workflow)]
+                    });
+                await PersistAndPublishAsync(authoring, [model, agent, workflow, project]);
+                projectKey = AssetDefinitionKey.From(project);
+            }
+
+            using var cancellation = new CancellationTokenSource();
+            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var release = new ManualResetEventSlim(false);
+            var client = ScriptedChatClient.FromResponses([
+                () =>
+                {
+                    entered.SetResult(true);
+                    if (!release.Wait(TimeSpan.FromSeconds(15)))
+                        throw new TimeoutException("Test did not release the active invocation.");
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    return Response("unexpected success", 1, 1);
+                },
+                () => Response("recovered inspection", 5, 2)]);
+            await using var execution = BuildProvider(directory.FullName, () => client);
+            await using var scope = execution.CreateAsyncScope();
+            var preparer = scope.ServiceProvider.GetRequiredService<IApplicationPreparer>();
+            var invoker = scope.ServiceProvider.GetRequiredService<IApplicationInvoker>();
+            var application = Assert.IsType<ApplicationPreparationResult.Success>(
+                await preparer.PrepareAsync(projectKey)).Application;
+            Assert.Empty(client.Requests);
+
+            var active = Task.Run(() => invoker.InvokeAsync(application,
+                new ApplicationInvocationRequest("active inspection"), cancellation.Token));
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                var overlap = await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => invoker.InvokeAsync(application, new ApplicationInvocationRequest("overlap"))
+                        .WaitAsync(TimeSpan.FromSeconds(5)));
+                Assert.Equal("The realized application already has an active invocation.", overlap.Message);
+                Assert.Single(client.Requests);
+                Assert.Equal(1, client.RemainingResponses);
+                cancellation.Cancel();
+            }
+            finally
+            {
+                release.Set();
+                // Drain the active invocation even if an overlap assertion fails.
+                try { await active.WaitAsync(TimeSpan.FromSeconds(10)); }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+            }
+
+            var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => active);
+            Assert.Equal(cancellation.Token, canceled.CancellationToken);
+            var recovered = await invoker.InvokeAsync(application,
+                new ApplicationInvocationRequest("inspect again"));
+            Assert.True(recovered.Success);
+            Assert.Equal("recovered inspection", recovered.FinalOutput);
+            Assert.Equal(7L, Assert.IsType<AIUsage>(recovered.Usage).TotalTokens);
+            Assert.Empty(Assert.Single(recovered.Steps).Failures);
+            Assert.Collection(client.Requests,
+                request => Assert.Equal("active inspection", request.Messages.Last()),
+                request => Assert.Equal("inspect again", request.Messages.Last()));
+            Assert.Equal(0, client.RemainingResponses);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static ServiceProvider BuildProvider(string root, Func<ScriptedChatClient> createClient)
     {
         var services = new ServiceCollection();
