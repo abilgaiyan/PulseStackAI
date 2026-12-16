@@ -79,4 +79,37 @@ public sealed class ScriptedAgentTests
             Assert.Equal(4096, request.MaxOutputTokens);
         });
     }
+    [Fact]
+    public async Task Scripted_failure_preserves_exception_and_emits_failed_completion()
+    {
+        var failure = new TimeoutException("scripted provider timeout");
+        using var client = ScriptedChatClient.FromResponses([
+            () => throw failure, () => Response("recovered")]);
+        var dispatcher = new RuntimeEventDispatcher();
+        var runtime = new AgentRuntime(client,
+            new ToolExecutor(new AllowAllToolAuthorizationService()), null, null, null,
+            null, "offline", null, dispatcher, provider: "Scripted");
+
+        var observed = await Assert.ThrowsAsync<TimeoutException>(() => runtime.RunAsync(
+            new PipelineContext { Input = "inspect", CurrentOutput = "inspect" }));
+        Assert.Same(failure, observed);
+        var started = Assert.Single(dispatcher.Events.OfType<PulseStack.Agents.Runtime.Diagnostics.Events.AgentStartedEvent>());
+        var completed = Assert.Single(dispatcher.Events.OfType<PulseStack.Agents.Runtime.Diagnostics.Events.AgentCompletedEvent>());
+        Assert.Equal(started.ExecutionId, completed.ExecutionId);
+        Assert.False(completed.IsSuccess);
+        Assert.Equal(failure.Message, completed.ErrorMessage);
+        Assert.Equal(1, client.RemainingResponses);
+
+        var result = await runtime.RunAsync(new PipelineContext
+        {
+            Input = "inspect again", CurrentOutput = "inspect again"
+        });
+        Assert.Equal("recovered", result.Text);
+        Assert.Equal(7L, Assert.IsType<AIUsage>(result.Usage).TotalTokens);
+        var completions = dispatcher.Events.OfType<PulseStack.Agents.Runtime.Diagnostics.Events.AgentCompletedEvent>().ToArray();
+        Assert.Equal(2, completions.Length);
+        Assert.True(completions[1].IsSuccess);
+        Assert.Null(completions[1].ErrorMessage);
+        Assert.Equal(0, client.RemainingResponses);
+    }
 }
