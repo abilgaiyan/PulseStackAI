@@ -436,7 +436,7 @@ The following delivery sequence extends the existing architecture rather than re
 | F02.3 — Execution cost | Integrated (PR #72; main CI passed) |
 | F03 — Provider plugins and model configuration | Integrated — F03.1–F03.4 (PRs #73–#76); main CI #129 passed |
 | F04 — Developer testing support | Integrated (PR #77; main CI #149 passed) |
-| F05 — Application preparation | In progress — [F05.1 contract and repository inventory](../milestone/f05-application-preparation-contract.md) |
+| F05 — Application preparation | Implemented and feature-verified — CI #165; documentation and integration gate pending |
 | F06–F10 — Code-first facade, identity, evolution, examples and preview consumption | Planned |
 | F11–F15 — Labelled outputs, conditions, typed tools, structured I/O and streaming | Planned |
 | F16–F22 — Practical RAG, native function calling, memory, approval, policies, MCP and operations | Planned |
@@ -449,6 +449,8 @@ Feature-branch CI is not a public release or main integration claim.
 F03.4 establishes typed OpenRouter routing authoring, immutable provider-owned configuration, canonical persistence, configured-client realization, ordinary and streaming requests, concurrent isolation and ordinary agent tool-loop accounting. See the [named model guide](../../guides/named-models.md#provider-specific-model-configuration). Separate-process restart and offline SDK execution are verified (feature CI #126); integrated by PR #76; main CI #129 passed. Other provider-specific settings are deferred; existing common settings remain supported.
 
 F04 provides the scripted chat client and explicit offline model registration in the existing Core package. The feature gate verifies 26 scripted regression cases, persistent workflow and application failure/cancellation semantics, and an exact-package consumer across two OS processes (feature CI #144). See the [developer testing guide](../../guides/developer-testing.md). Production-model overrides, native function execution and provider-specific simulation are outside this slice.
+
+F05 introduces the scoped public preparation authority, closed result family and explicit invocation of the existing realized application; the integrated consumer operation delegates through preparation and invocation. Source conformance covers non-invoking preparation, sequential reuse, separate preparations, stage outcomes, cancellation and overlap rejection. The external exact-package public preparation and invocation gate passed feature CI #165. See the [contract and evidence record](../milestone/f05-application-preparation-contract.md) and [declarative application guide](../../guides/declarative-application.md#11-alternatively-prepare-once-and-invoke-explicitly). Hosting, caching, ownership and code-first authoring are separate tracks. Main integration remains pending.
 
 ---
 
