@@ -31,7 +31,8 @@ PulseStackAI combines several distinct responsibilities:
 - **AI Assets** describe reusable application definitions such as Models, Prompts, Agents, Workflows, Projects, Tools, Knowledge, Memory, Policies, Libraries, and Package Assets.
 - **The Persistent Asset Platform** maps, validates, stores, publishes, resolves, and loads declarative definitions.
 - **Application Realization** turns an accepted Project-rooted `AIAssetGraph` into a `RealizedApplication`.
-- **Application Operation** provides the integrated persisted-Project execution boundary.
+- **Application Preparation** coordinates graph loading and realization without invoking the application.
+- **Application Operation** provides integrated preparation and invocation of a persisted Project.
 - **Workflow and Agent Runtime** perform the realized work.
 - **Provider integrations** connect runtime execution to configured model providers.
 
@@ -46,7 +47,7 @@ Persistent Asset Platform
         ↓
 Application Realization
         ↓
-Application Operation
+Application Invocation
         ↓
 Workflow Runtime
         ↓
@@ -92,7 +93,9 @@ var result = await applicationOperation.ExecuteAsync(
     new ApplicationInvocationRequest(input));
 ```
 
-The operation coordinates the framework's graph-loading, realization, and invocation stages. Application code does not need to reproduce those stages manually merely to execute a persisted Project.
+The operation coordinates preparation (graph loading and realization) and invocation. Application code does not need to reproduce those stages manually merely to execute a persisted Project.
+
+For explicit preparation, resolve `IApplicationPreparer` and `IApplicationInvoker` within the same live service scope. `PrepareAsync(projectKey)` loads and realizes the persisted Project without invoking it; on success, pass the exact realized application to `InvokeAsync`. Sequential reuse is supported within that scope; overlapping invocation of the same instance is rejected. There is no implicit cache or hosting layer.
 
 For stable identities, declarative authoring, persistence, publication, composition, and result handling, follow the [declarative application guide](docs/guides/declarative-application.md).
 
@@ -107,6 +110,7 @@ The current foundation includes:
 - persistent catalog publication and exact resolution;
 - Project-, Library-, and Package-rooted aggregate graph loading;
 - Project application realization;
+- explicit persisted-Project preparation and invocation through `IApplicationPreparer` and `IApplicationInvoker`;
 - integrated persisted-Project execution through `IApplicationOperation`;
 - Workflow and Agent runtime execution;
 - provider integrations including OpenAI, Azure OpenAI, Ollama, Gemini, Groq, and OpenRouter;
@@ -154,7 +158,7 @@ See:
 
 **[Build and Execute a Declarative Application](docs/guides/declarative-application.md)**
 
-The guide covers stable identities, identity-complete Workflow authoring, current DI composition, canonical document mapping, persistence/publication result handling, and integrated Project execution.
+The guide covers stable identities, identity-complete Workflow authoring, current DI composition, canonical document mapping, persistence/publication result handling, and integrated or explicit Project execution.
 
 ## Understand the architecture
 
@@ -167,7 +171,7 @@ Then follow the boundary you need:
 - [AI Asset Model](docs/architecture/ai-asset-model.md) — current declarative Asset concepts, identity, taxonomy, and composition.
 - [Persistent Asset Platform](docs/architecture/persistent-asset-platform.md) — canonical documents, storage, publication, catalog resolution, and aggregate graph loading.
 - [Application Realization](docs/architecture/runtime-realization-architecture.md) — `AIAssetGraph` to `RealizedApplication`.
-- [Application Operation & Invocation](docs/architecture/application-operation.md) — integrated persisted-Project execution and invocation coordination.
+- [Application Preparation, Operation & Invocation](docs/architecture/application-operation.md) — explicit preparation, integrated execution and invocation coordination.
 - [Workflow Runtime](docs/architecture/workflow-runtime.md) — execution of realized Workflows through the runtime and step executors.
 
 These documents own the current architecture. Older RFCs, milestone closures, and design records remain valuable engineering history but are not substitutes for the current architecture set.
@@ -206,7 +210,7 @@ MeridianWorks is external development-package consumption and application confor
 | Understand AI Assets | [AI Asset Model](docs/architecture/ai-asset-model.md) |
 | Understand persistence and graph loading | [Persistent Asset Platform](docs/architecture/persistent-asset-platform.md) |
 | Understand realization | [Application Realization](docs/architecture/runtime-realization-architecture.md) |
-| Understand integrated execution | [Application Operation & Invocation](docs/architecture/application-operation.md) |
+| Understand preparation and execution | [Application Preparation, Operation & Invocation](docs/architecture/application-operation.md) |
 | Understand Workflow execution | [Workflow Runtime](docs/architecture/workflow-runtime.md) |
 | Build a persisted declarative application | [Declarative Application Guide](docs/guides/declarative-application.md) |
 | Configure execution accounting | [Execution Accounting Guide](docs/guides/execution-accounting.md) |
