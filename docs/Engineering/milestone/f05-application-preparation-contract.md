@@ -1,12 +1,12 @@
 # F05.1 — Application Preparation Contract and Repository Inventory
 
-Status: implementation boundary recorded for F05; production implementation follows the staged verification gates below.
+Status: F05.1–F05.6A implemented and feature-verified; final documentation and integration gate pending. Sections 1–6 retain the frozen baseline decisions; section 7 records delivery evidence.
 
 Baseline: `5728d7a6583e3b2776df0801194a8bffa89a4b0a` (F04 merged by PR #77; main CI #149 passed).
 
 ## 1. Problem and disposition
 
-The existing public consumer path, `IApplicationOperation.ExecuteAsync`, always loads, realizes and invokes one persisted Project. A caller that wants to prepare an application without running it must currently coordinate the loader and realizer manually.
+At the baseline, the public consumer path, `IApplicationOperation.ExecuteAsync`, always loads, realizes and invokes one persisted Project. A caller that wants to prepare an application without running it had to coordinate the loader and realizer manually.
 
 F05 separates **load + realize** from invocation at the consumer coordination boundary. It does not separate or replace the underlying stage authorities. In this slice, "preparation" means preparing an already stored and published Project for execution, not authoring, storing, publishing or evolving definitions.
 
@@ -77,3 +77,19 @@ A fresh invocation context does not guarantee fresh agent-side state: a prepared
 | F05.6 | Verify the public preparation path with exact development packages, reconcile current guides/architecture, perform cumulative review and integrate with green CI. |
 
 Provider clients, tools and memory remain governed by existing realization and invocation behavior. Application authoring lifecycle automation, code-first facade, lifecycle ownership, cache/hosting and asset evolution remain separate roadmap concerns.
+
+## 7. Delivery evidence
+
+| Slice | Verified feature checkpoint | CI |
+| --- | --- | --- |
+| F05.1 | `c98db327ecf77d92565fdb12519c7d0164384500` | [#152](https://github.com/abilgaiyan/PulseStackAI/actions/runs/49729426670) |
+| F05.2 | `a0914eb3c21c977f77d4e48e06f1671036ada097` | [#155](https://github.com/abilgaiyan/PulseStackAI/actions/runs/49758528801) |
+| F05.3 | `a90a3f0dc71b9ec1207cabefa77c64be10ee8f13` | [#159](https://github.com/abilgaiyan/PulseStackAI/actions/runs/49760325034) |
+| F05.4 | `8c73a4dc19b09de28051e318097943c2dfc78c54` | [#162](https://github.com/abilgaiyan/PulseStackAI/actions/runs/49761978765) |
+| F05.5A | `5bb321ab22ab89d4db3330d9b93443cbddf14def` | [#163](https://github.com/abilgaiyan/PulseStackAI/actions/runs/49768863715) |
+| F05.5B | `d9c4502595c132013ffa08fa9cf644f3a160ec44` | [#164](https://github.com/abilgaiyan/PulseStackAI/actions/runs/49769541503) |
+| F05.6A | `b23aa4449f5f1d56b3eca8a7c0b4c95342b0a63f` | [#165](https://github.com/abilgaiyan/PulseStackAI/actions/runs/49776217695) |
+
+All recorded feature runs completed successfully. The exact-package probe retains its F04 integrated execution and hash-verified, separate-process authoring/execution proof, and additionally exercises public preparation without model requests and explicit invocation with provenance and retry accounting.
+
+Current consumer guidance belongs to the [declarative application guide](../../guides/declarative-application.md), [developer testing guide](../../guides/developer-testing.md) and [application preparation, operation and invocation architecture](../../architecture/application-operation.md). Final cumulative review, PR integration and main CI remain outstanding; this evidence is not a main integration or public release claim.
