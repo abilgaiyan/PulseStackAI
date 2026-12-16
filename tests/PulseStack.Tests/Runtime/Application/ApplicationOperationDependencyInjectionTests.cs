@@ -49,6 +49,7 @@ public sealed class ApplicationOperationDependencyInjectionTests
         var services = new ServiceCollection();
         services.AddSingleton<IAIAssetGraphLoader, StubGraphLoader>();
         services.AddScoped<IApplicationRealizer, StubRealizer>();
+        services.AddScoped<IApplicationPreparer, ApplicationPreparer>();
         services.AddSingleton<IApplicationInvoker, StubInvoker>();
         services.AddScoped<IApplicationOperation, ApplicationOperation>();
 
@@ -68,6 +69,50 @@ public sealed class ApplicationOperationDependencyInjectionTests
         Assert.IsType<ApplicationOperation>(operationA1);
         Assert.Same(operationA1, operationA2);
         Assert.NotSame(operationA1, operationB);
+    }
+
+    [Fact]
+    public async Task DefaultOperation_ShouldUsePriorCustomApplicationPreparerRegistration()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IApplicationPreparer, CustomApplicationPreparer>();
+        services.AddSingleton<IApplicationInvoker, StubInvoker>();
+
+        services.AddPulseStackAgents();
+        services.AddPulseStackAgents();
+
+        using var provider = services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        var preparer = Assert.IsType<CustomApplicationPreparer>(
+            scope.ServiceProvider.GetRequiredService<IApplicationPreparer>());
+        var operation = Assert.IsType<ApplicationOperation>(
+            scope.ServiceProvider.GetRequiredService<IApplicationOperation>());
+        var key = new AssetDefinitionKey(AssetType.Project, AssetId.New(), AssetVersion.Initial);
+
+        var result = await operation.ExecuteAsync(key, new ApplicationInvocationRequest("input"));
+
+        var outcome = Assert.IsType<ApplicationOperationResult.LoadOutcome>(result);
+        Assert.Same(preparer.Result, outcome.Result);
+        Assert.Equal(1, preparer.CallCount);
+    }
+
+    private sealed class CustomApplicationPreparer : IApplicationPreparer
+    {
+        public AIAssetGraphLoadResult? Result { get; private set; }
+        public int CallCount { get; private set; }
+
+        public Task<ApplicationPreparationResult> PrepareAsync(
+            AssetDefinitionKey projectKey,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            var result = new AIAssetGraphLoadResult.RootDefinitionUnavailable(
+                new AIAssetGraphRootDefinitionUnavailableContext(projectKey));
+            Result = result;
+            return Task.FromResult<ApplicationPreparationResult>(
+                new ApplicationPreparationResult.LoadOutcome(result));
+        }
     }
 
     private sealed class CustomApplicationOperation : IApplicationOperation
