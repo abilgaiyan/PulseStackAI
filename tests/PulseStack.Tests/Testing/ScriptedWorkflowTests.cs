@@ -142,6 +142,122 @@ public sealed class ScriptedWorkflowTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Persisted_retry_step_observes_attempt_limit_and_terminal_outcome(int failuresBeforeSuccess)
+    {
+        var directory = Directory.CreateTempSubdirectory("pulsestack-scripted-retry-");
+        try
+        {
+            const int maxAttempts = 2;
+            const string input = "inspect press";
+            var runId = new WorkflowStepId(Guid.Parse("20000000-0000-0000-0000-000000000001"));
+            var retryId = new WorkflowStepId(Guid.Parse("20000000-0000-0000-0000-000000000002"));
+
+            var script = new List<Func<ChatResponse>>();
+            for (var i = 0; i < failuresBeforeSuccess; i++)
+                script.Add(() => throw new TimeoutException("scripted transient failure"));
+            script.Add(() => Response("inspection recovered", 5, 2));
+            script.Add(() => throw new InvalidOperationException("Unexpected attempt after success."));
+
+            var clients = new List<ScriptedChatClient>();
+            await using var provider = BuildProvider(directory.FullName, () =>
+            {
+                var client = ScriptedChatClient.FromResponses(script);
+                clients.Add(client);
+                return client;
+            });
+            var model = provider.GetRequiredService<ModelAssetFactory>().Create(
+                Id("10000000-0000-0000-0000-000000000001"),
+                new ModelAssetOptions("Scripted", "offline"));
+            var agent = new AgentDefinitionFactory().Create(
+                Id("10000000-0000-0000-0000-000000000002"),
+                new AgentDefinitionOptions
+                {
+                    Name = "Inspector",
+                    Goal = "Inspect the supplied machine status.",
+                    Role = "Inspector",
+                    Model = Reference(model)
+                });
+            var workflow = provider.GetRequiredService<WorkflowAssetFactory>().Create(
+                Id("10000000-0000-0000-0000-000000000003"),
+                new IdentityCompleteWorkflowAssetOptions
+                {
+                    Name = "Retry workflow",
+                    Steps =
+                    [
+                        DurableWorkflowStep.Retry(retryId,
+                            DurableWorkflowStep.Run(runId, Reference(agent)),
+                            maxAttempts: maxAttempts, name: "Retry inspection")
+                    ]
+                });
+            var project = provider.GetRequiredService<ProjectAssetFactory>().Create(
+                Id("10000000-0000-0000-0000-000000000004"),
+                new ProjectAssetOptions
+                {
+                    Name = "Retry application",
+                    EntryWorkflow = Reference(workflow),
+                    OwnedAssets = [Reference(model), Reference(agent), Reference(workflow)]
+                });
+            await PersistAndPublishAsync(provider, [model, agent, workflow, project]);
+            Assert.Empty(clients);
+
+            await using var scope = provider.CreateAsyncScope();
+            var operation = scope.ServiceProvider.GetRequiredService<IApplicationOperation>();
+            var outcome = await operation.ExecuteAsync(
+                AssetDefinitionKey.From(project), new ApplicationInvocationRequest(input));
+
+            var invocation = Assert.IsType<ApplicationOperationResult.InvocationOutcome>(outcome).Result;
+            var step = Assert.Single(invocation.Steps);
+            var client = Assert.Single(clients);
+            var expectedSuccess = failuresBeforeSuccess < maxAttempts;
+            var expectedAttempts = Math.Min(failuresBeforeSuccess + 1, maxAttempts);
+
+            Assert.Equal(expectedSuccess, invocation.Success);
+            Assert.Equal(expectedSuccess, step.Success);
+            Assert.Equal("Retry inspection", step.StepName);
+            Assert.False(step.IsSkipped);
+            Assert.Equal(expectedAttempts, client.Requests.Count);
+            Assert.All(client.Requests, request => Assert.Equal(input, request.Messages.Last()));
+            Assert.Equal(script.Count - expectedAttempts, client.RemainingResponses);
+            Assert.Null(step.Cost);
+            Assert.Null(invocation.Cost);
+
+            if (expectedSuccess)
+            {
+                Assert.Equal("inspection recovered", invocation.FinalOutput);
+                Assert.Equal("inspection recovered", step.Output);
+                Assert.Empty(step.Failures);
+                var usage = Assert.IsType<AIUsage>(step.Usage);
+                Assert.Equal("Scripted", usage.Provider);
+                Assert.Equal(5L, usage.PromptTokens);
+                Assert.Equal(2L, usage.CompletionTokens);
+                Assert.Equal(7L, usage.TotalTokens);
+                Assert.Equal(failuresBeforeSuccess > 0, usage.IsPartial);
+                var applicationUsage = Assert.IsType<AIUsage>(invocation.Usage);
+                Assert.Equal(usage.TotalTokens, applicationUsage.TotalTokens);
+                Assert.Equal(usage.IsPartial, applicationUsage.IsPartial);
+            }
+            else
+            {
+                Assert.Equal(input, invocation.FinalOutput);
+                Assert.Equal(input, step.Output);
+                Assert.Null(step.Usage);
+                Assert.Null(invocation.Usage);
+                var failure = Assert.Single(step.Failures);
+                Assert.Equal(runId, failure.StepId);
+                Assert.Equal("Inspector", failure.StepName);
+                Assert.Equal("AgentExecutionFailed", failure.Code);
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static ServiceProvider BuildProvider(string root, Func<ScriptedChatClient> createClient)
     {
         var services = new ServiceCollection();
