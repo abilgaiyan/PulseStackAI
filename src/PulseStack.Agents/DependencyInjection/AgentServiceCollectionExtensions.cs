@@ -61,6 +61,8 @@ public static class AgentServiceCollectionExtensions
 
         services.TryAddSingleton<IApplicationInvoker, ApplicationInvoker>();
 
+        services.TryAddScoped<IApplicationPreparer, ApplicationPreparer>();
+
         services.TryAddScoped<IApplicationOperation, ApplicationOperation>();
 
         services.TryAddSingleton<PipelineRuntime>();
