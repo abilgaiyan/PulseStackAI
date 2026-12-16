@@ -258,6 +258,132 @@ public sealed class ScriptedWorkflowTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Persisted_application_can_be_invoked_again_after_failure_or_cancellation(bool cancel)
+    {
+        var directory = Directory.CreateTempSubdirectory("pulsestack-scripted-outcome-");
+        try
+        {
+            using var source = new CancellationTokenSource();
+            var clients = new List<ScriptedChatClient>();
+            const string input = "inspect press";
+            var runId = new WorkflowStepId(Guid.Parse("20000000-0000-0000-0000-000000000001"));
+            var retryId = new WorkflowStepId(Guid.Parse("20000000-0000-0000-0000-000000000002"));
+
+            ChatResponse FailOrCancel()
+            {
+                if (cancel)
+                {
+                    source.Cancel();
+                    source.Token.ThrowIfCancellationRequested();
+                }
+
+                throw new TimeoutException("scripted transient failure");
+            }
+
+            await using var provider = BuildProvider(directory.FullName, () =>
+            {
+                var client = clients.Count == 0
+                    ? ScriptedChatClient.FromResponses([
+                        FailOrCancel, FailOrCancel, () => Response("unexpected extra attempt", 1, 1)])
+                    : ScriptedChatClient.FromResponses([() => Response("inspection complete", 5, 2)]);
+                clients.Add(client);
+                return client;
+            });
+            var model = provider.GetRequiredService<ModelAssetFactory>().Create(
+                Id("10000000-0000-0000-0000-000000000001"),
+                new ModelAssetOptions("Scripted", "offline"));
+            var agent = new AgentDefinitionFactory().Create(
+                Id("10000000-0000-0000-0000-000000000002"),
+                new AgentDefinitionOptions
+                {
+                    Name = "Inspector",
+                    Goal = "Inspect the supplied machine status.",
+                    Role = "Inspector",
+                    Model = Reference(model)
+                });
+            var workflow = provider.GetRequiredService<WorkflowAssetFactory>().Create(
+                Id("10000000-0000-0000-0000-000000000003"),
+                new IdentityCompleteWorkflowAssetOptions
+                {
+                    Name = "Retry workflow",
+                    Steps =
+                    [
+                        DurableWorkflowStep.Retry(retryId,
+                            DurableWorkflowStep.Run(runId, Reference(agent)), maxAttempts: 2)
+                    ]
+                });
+            var project = provider.GetRequiredService<ProjectAssetFactory>().Create(
+                Id("10000000-0000-0000-0000-000000000004"),
+                new ProjectAssetOptions
+                {
+                    Name = "Retry application",
+                    EntryWorkflow = Reference(workflow),
+                    OwnedAssets = [Reference(model), Reference(agent), Reference(workflow)]
+                });
+            await PersistAndPublishAsync(provider, [model, agent, workflow, project]);
+            var projectKey = AssetDefinitionKey.From(project);
+            var workflowKey = AssetDefinitionKey.From(workflow);
+            Assert.Empty(clients);
+
+            await using var scope = provider.CreateAsyncScope();
+            var operation = scope.ServiceProvider.GetRequiredService<IApplicationOperation>();
+            if (cancel)
+            {
+                var cancellation = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => operation.ExecuteAsync(projectKey, new ApplicationInvocationRequest(input), source.Token));
+
+                Assert.True(source.IsCancellationRequested);
+                Assert.Equal(source.Token, cancellation.CancellationToken);
+            }
+            else
+            {
+                var outcome = await operation.ExecuteAsync(projectKey, new ApplicationInvocationRequest(input), source.Token);
+                var invocation = Assert.IsType<ApplicationOperationResult.InvocationOutcome>(outcome).Result;
+                Assert.False(invocation.Success);
+                Assert.Equal(projectKey, AssetDefinitionKey.From(invocation.Project));
+                Assert.Equal(workflowKey, AssetDefinitionKey.From(invocation.EntryWorkflow));
+                Assert.Equal(input, invocation.FinalOutput);
+                var step = Assert.Single(invocation.Steps);
+                Assert.False(step.Success);
+                Assert.Equal(runId, Assert.Single(step.Failures).StepId);
+                Assert.Null(invocation.Usage);
+                Assert.False(source.IsCancellationRequested);
+            }
+
+            var firstClient = Assert.Single(clients);
+            var expectedAttempts = cancel ? 1 : 2;
+            Assert.Equal(expectedAttempts, firstClient.Requests.Count);
+            Assert.Equal(3 - expectedAttempts, firstClient.RemainingResponses);
+
+            // Explicitly re-enter the public operation with an uncancelled token.
+            // The persisted definitions are not re-authored or published again.
+            var recovery = await operation.ExecuteAsync(projectKey, new ApplicationInvocationRequest("inspect again"));
+            var result = Assert.IsType<ApplicationOperationResult.InvocationOutcome>(recovery).Result;
+            Assert.True(result.Success);
+            Assert.Equal(projectKey, AssetDefinitionKey.From(result.Project));
+            Assert.Equal(workflowKey, AssetDefinitionKey.From(result.EntryWorkflow));
+            Assert.Equal("inspection complete", result.FinalOutput);
+            var recoveredStep = Assert.Single(result.Steps);
+            Assert.True(recoveredStep.Success);
+            Assert.Empty(recoveredStep.Failures);
+            var usage = Assert.IsType<AIUsage>(result.Usage);
+            Assert.Equal(7L, usage.TotalTokens);
+            Assert.False(usage.IsPartial);
+            Assert.Equal(2, clients.Count);
+            Assert.NotSame(firstClient, clients[1]);
+            Assert.Equal("inspect again", Assert.Single(clients[1].Requests).Messages.Last());
+            Assert.Equal(0, clients[1].RemainingResponses);
+            Assert.Equal(expectedAttempts, firstClient.Requests.Count);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static ServiceProvider BuildProvider(string root, Func<ScriptedChatClient> createClient)
     {
         var services = new ServiceCollection();
