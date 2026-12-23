@@ -21,6 +21,8 @@ public sealed class GroqChatClientFactory : IChatClientFactory
     public IChatClient Create(string model)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
+        ArgumentException.ThrowIfNullOrWhiteSpace(_options.Endpoint);
+        ArgumentException.ThrowIfNullOrWhiteSpace(_options.ApiKey);
 
         var clientOptions = new OpenAIClientOptions
         {

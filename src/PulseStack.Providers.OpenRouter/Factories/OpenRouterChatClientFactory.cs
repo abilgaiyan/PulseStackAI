@@ -17,6 +17,7 @@ public sealed class OpenRouterChatClientFactory
     public OpenRouterChatClientFactory(
         IOptions<OpenRouterOptions> options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         _options = options.Value;
     }
 
@@ -49,6 +50,8 @@ public sealed class OpenRouterChatClientFactory
     public IChatClient Create(string model)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
+        ArgumentException.ThrowIfNullOrWhiteSpace(_options.Endpoint);
+        ArgumentException.ThrowIfNullOrWhiteSpace(_options.ApiKey);
 
         var clientOptions = new OpenAIClientOptions
         {
