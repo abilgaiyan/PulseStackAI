@@ -24,6 +24,14 @@
     <Authors>PulseStackAI Contributors</Authors>
     <RepositoryUrl>https://github.com/abilgaiyan/PulseStackAI</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <!--
+      Emit XML documentation into NuGet packages for IDE IntelliSense and AI
+      coding assistants. Keep CS1591 non-blocking until public API docs are
+      backfilled, then promote to TreatWarningsAsErrors.
+    -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 
   <!--

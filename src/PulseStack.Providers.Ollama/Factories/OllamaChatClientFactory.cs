@@ -8,24 +8,26 @@ namespace PulseStack.Providers.Ollama.Factories;
 
 public sealed class OllamaChatClientFactory : IChatClientFactory
 {
+    private readonly IHttpClientFactory _httpClientFactory;
     private readonly OllamaOptions _options;
 
     public OllamaChatClientFactory(
+        IHttpClientFactory httpClientFactory,
         IOptions<OllamaOptions> options)
     {
+        ArgumentNullException.ThrowIfNull(httpClientFactory);
         ArgumentNullException.ThrowIfNull(options);
-
+        _httpClientFactory = httpClientFactory;
         _options = options.Value;
     }
 
     public IChatClient Create(string model)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
+        ArgumentException.ThrowIfNullOrWhiteSpace(_options.Endpoint);
 
-        var httpClient = new HttpClient
-        {
-            BaseAddress = new Uri(_options.Endpoint)
-        };
+        var httpClient = _httpClientFactory.CreateClient("PulseStack.Ollama");
+        httpClient.BaseAddress = new Uri(_options.Endpoint);
 
         if (!string.IsNullOrWhiteSpace(_options.ApiKey))
         {

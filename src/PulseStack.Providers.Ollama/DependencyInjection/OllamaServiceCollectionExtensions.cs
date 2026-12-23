@@ -48,6 +48,7 @@ public static class OllamaServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
                 "Ollama Model is required.");
 
+        services.AddHttpClient();
         services.TryAddSingleton<OllamaChatClientFactory>();
 
         services.TryAddSingleton<IChatClient>(provider =>

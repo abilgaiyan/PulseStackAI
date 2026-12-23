@@ -1,0 +1,88 @@
+# PulseStackAI
+
+> Domain-driven .NET 10 AI application platform centered on reusable declarative AI Assets, persistent catalogs, explicit realization, and provider-backed execution.
+
+This file lists ONLY current, verified public APIs on branch `main` (commit `8c74b0b`).
+Do NOT generate calls to legacy `Workflow.Create(...)` builders; use `DurableWorkflowStep` for identity-complete persisted workflows.
+
+## Packages
+
+- `PulseStack.Abstractions` — Contracts for Assets, Agents, Workflows, Tools, Chat, Runtime, and Persistence.
+- `PulseStack.Core` — Asset factories, canonical serialization, file/in-memory storage & catalog, graph loading, realization, and `PulseStack.Core.Testing`.
+- `PulseStack.Agents` — `AgentRuntime`, pipelines, observability observers, costing, `IApplicationPreparer`, `IApplicationInvoker`, and `IApplicationOperation`.
+- `PulseStack.Tools` — Built-in `ITool` implementations (`HttpTool`, `CalculatorTool`, `DateTimeTool`).
+- Providers — `PulseStack.Providers.OpenAI`, `AzureOpenAI`, `Gemini`, `Groq`, `Ollama`, `OpenRouter`.
+
+## Core DI Composition (Order Matters)
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using PulseStack.Agents.DependencyInjection;
+using PulseStack.Core.DependencyInjection;
+using PulseStack.Providers.OpenRouter.DependencyInjection;
+
+var services = new ServiceCollection();
+services
+    .AddPulseStack()
+    .AddPulseStackAgents()
+    .AddPulseStackWorkflows()
+    .AddFileAIAssetStorage(assetStoragePath, new AIAssetStorageOptions
+    {
+        MaximumRepresentationSizeBytes = 1024 * 1024
+    })
+    .AddFileAIAssetCatalog(assetCatalogPath)
+    .AddAIAssetGraphLoading()
+    .UseOpenRouter(openRouterApiKey, "deepseek/deepseek-chat-v3-0324");
+
+await using var provider = services.BuildServiceProvider(
+    new ServiceProviderOptions { ValidateScopes = true });
+```
+
+## Execute a Persisted Project
+
+```csharp
+// Integrated path (prepare + invoke):
+var result = await applicationOperation.ExecuteAsync(
+    projectKey,
+    new ApplicationInvocationRequest(input),
+    cancellationToken);
+
+// Explicit path (same live service scope):
+var prep = await applicationPreparer.PrepareAsync(projectKey, cancellationToken);
+if (prep is ApplicationPreparationResult.Success ready)
+{
+    var invocation = await applicationInvoker.InvokeAsync(
+        ready.Application,
+        new ApplicationInvocationRequest(input),
+        cancellationToken);
+}
+```
+
+## Stable Identities
+
+Always persist explicit GUID-based `AssetId` and `WorkflowStepId` values. Never generate `Guid.NewGuid()` on every startup for durable definitions.
+
+## Defining a Tool
+
+Prefer `DelegateTool<TInput, TOutput>` (typed JSON input, generated parameter schema, instructive errors) or implement `PulseStack.Abstractions.Tools.ITool` with a `ToolDescriptor`. Look up registered tools with `IToolRegistry.GetByName(name)`.
+
+## Offline Unit Testing (No API Key Required)
+
+```csharp
+using Microsoft.Extensions.AI;
+using PulseStack.Core.Testing;
+
+using var client = new ScriptedChatClient(["inspection complete", "review approved"]);
+var response = await client.GetResponseAsync([new(ChatRole.User, "inspect press")]);
+// response.Text == "inspection complete"
+// client.RemainingResponses == 1
+```
+
+Use `ScriptedChatClient.FromResponses([...])` to script `UsageDetails`, `FunctionCallContent`, or controlled exceptions.
+
+## Common Mistakes to Avoid
+
+- Do not register `AddAIAssetGraphLoading()` without storage and catalog providers.
+- Do not instantiate `new HttpClient()` inside custom provider factories; use `IHttpClientFactory`.
+- Do not use `DataTable.Compute` or unguarded URL fetches inside custom tools.
+- Do not assume overlapping invocations on the same `RealizedApplication` instance are allowed (sequential reuse only).
