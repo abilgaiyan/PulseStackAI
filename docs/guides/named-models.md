@@ -85,3 +85,22 @@ their existing behavior.
 Provider-specific settings are not portable across providers. Other built-in
 providers continue to support the existing common settings contract; this
 feature does not introduce their provider-specific options.
+
+## OpenAI-compatible endpoints
+
+Any service that speaks the OpenAI chat completions protocol (LM Studio, vLLM, LocalAI,
+Together, a corporate gateway) can be registered without writing a provider package:
+
+```csharp
+services.UseOpenAICompatible("LMStudio", o =>
+{
+    o.Endpoint = "http://localhost:1234/v1";
+    o.Model = "qwen2.5-7b-instruct";      // default model
+    o.ApiKey = "optional";                 // omit for servers that do not need one
+    o.AddModel("fast", m => { m.Id = "qwen2.5-3b-instruct"; m.Temperature = 0.2f; });
+});
+```
+
+The first argument is the provider id used in model assets and named models. Call the method
+once per endpoint; provider names must be unique. The first provider registered also supplies
+the default `IChatClient`, like the built-in providers.
