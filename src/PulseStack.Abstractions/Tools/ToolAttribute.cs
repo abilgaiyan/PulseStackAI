@@ -30,6 +30,11 @@ public sealed class ToolAttribute : Attribute
 
     public ToolActionType ActionType { get; set; } = ToolActionType.Read;
 
+    /// <summary>
+    /// Sets confirmation metadata on the tool descriptor. Applications must enforce this through
+    /// their <c>IToolAuthorizationService</c>; the default authorization service does not prompt
+    /// for or require confirmation.
+    /// </summary>
     public bool RequiresConfirmation { get; set; }
 
     public string[] Tags { get; set; } = [];
