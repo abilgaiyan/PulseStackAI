@@ -25,7 +25,8 @@ public sealed class DelegateTool<TInput, TOutput> : ITool
         Func<TInput, CancellationToken, Task<TOutput>> handler,
         string category = "Custom",
         IReadOnlyCollection<string>? tags = null,
-        ToolActionType actionType = ToolActionType.Read)
+        ToolActionType actionType = ToolActionType.Read,
+        bool requiresConfirmation = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
@@ -47,7 +48,7 @@ public sealed class DelegateTool<TInput, TOutput> : ITool
             RequiredPermissions = [],
             AllowedScopes = [],
             IsDestructive = actionType == ToolActionType.Delete,
-            RequiresConfirmation = false
+            RequiresConfirmation = requiresConfirmation
         };
     }
 
