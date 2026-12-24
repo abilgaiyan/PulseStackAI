@@ -42,6 +42,10 @@ internal sealed class RunStepExecutor
                 new PipelineExecutionPolicy(),
                 cancellationToken);
 
+        var (failureCode, failureMessage) = result.Success
+            ? (string.Empty, string.Empty)
+            : StepFailureClassifier.Classify(result.Exception);
+
         return new StepExecutionResult
         {
             StepName = agent.Name,
@@ -51,8 +55,7 @@ internal sealed class RunStepExecutor
             Cost = result.Cost,
             Failures = result.Success ? [] : Array.AsReadOnly(new[]
             {
-                new StepFailure(runStep.Id, runStep.Name, "AgentExecutionFailed",
-                    "Agent execution failed. Check runtime diagnostics for the cause.")
+                new StepFailure(runStep.Id, runStep.Name, failureCode, failureMessage)
             })
         };
     }

@@ -249,7 +249,7 @@ public sealed class ScriptedWorkflowTests
                 var failure = Assert.Single(step.Failures);
                 Assert.Equal(runId, failure.StepId);
                 Assert.Equal("Inspector", failure.StepName);
-                Assert.Equal("AgentExecutionFailed", failure.Code);
+                Assert.Equal("Timeout", failure.Code);
             }
         }
         finally
