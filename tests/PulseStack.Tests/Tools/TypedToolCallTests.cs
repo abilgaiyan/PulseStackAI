@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.AI;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Tools;
@@ -123,4 +124,32 @@ public sealed class TypedToolCallTests
     public sealed record InvoiceInput(string InvoiceId);
 
     public sealed record InvoiceOutput(string Status);
+
+    public sealed record SnakeCaseInput(
+        [property: JsonPropertyName("invoice_id")] string InvoiceId);
+
+    [Fact]
+    public async Task Schema_and_deserialization_honor_JsonPropertyName()
+    {
+        var tool = new DelegateTool<SnakeCaseInput, string>(
+            "lookup", "Looks up an invoice.",
+            (input, _) => Task.FromResult(input.InvoiceId));
+        var schema = tool.InputSchema;
+
+        Assert.NotNull(schema["properties"]!["invoice_id"]);
+        Assert.Null(schema["properties"]!["invoiceId"]);
+
+        var result = await tool.ExecuteAsync(new ToolExecutionContext
+        {
+            ToolName = "lookup",
+            Input = """{"invoice_id":"INV-42"}"""
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("INV-42", result.Value);
+    }
+
+    [Fact]
+    public void Parser_rejects_calls_without_explicit_input()
+        => Assert.Empty(ToolCallParser.Extract("""{"tool":"lookup"}"""));
 }

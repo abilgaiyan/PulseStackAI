@@ -95,6 +95,7 @@ internal static class ToolCallParser
 
             string? tool = null;
             var input = string.Empty;
+            var hasInput = false;
 
             foreach (var property in document.RootElement.EnumerateObject())
             {
@@ -108,16 +109,19 @@ internal static class ToolCallParser
                 }
                 else if (string.Equals(property.Name, "input", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (hasInput || property.Value.ValueKind == JsonValueKind.Null)
+                        return false;
+
+                    hasInput = true;
                     input = property.Value.ValueKind switch
                     {
                         JsonValueKind.String => property.Value.GetString() ?? string.Empty,
-                        JsonValueKind.Null => string.Empty,
                         _ => property.Value.GetRawText()
                     };
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(tool))
+            if (string.IsNullOrWhiteSpace(tool) || !hasInput)
                 return false;
 
             call = new ToolCall { Tool = tool, Input = input };

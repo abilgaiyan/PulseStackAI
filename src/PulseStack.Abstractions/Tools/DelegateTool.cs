@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace PulseStack.Abstractions.Tools;
 
@@ -118,7 +119,9 @@ public sealed class DelegateTool<TInput, TOutput> : ITool
             if (!prop.CanRead || prop.GetIndexParameters().Length > 0)
                 continue;
 
-            var jsonName = JsonNamingPolicy.CamelCase.ConvertName(prop.Name);
+            var jsonName = prop.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
+                           ?? JsonOptions.PropertyNamingPolicy?.ConvertName(prop.Name)
+                           ?? prop.Name;
             properties[jsonName] = BuildTypeSchema(prop.PropertyType, depth + 1);
 
             var isNullableValue = Nullable.GetUnderlyingType(prop.PropertyType) is not null;
