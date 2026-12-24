@@ -35,15 +35,15 @@ public static class OpenAICompatibleServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(providerName);
         ArgumentNullException.ThrowIfNull(configure);
 
-        if (services.Any(d => d.ServiceType == typeof(OpenAICompatibleRegistrationMarker) &&
-                              d.ImplementationInstance is OpenAICompatibleRegistrationMarker marker &&
+        if (services.Any(d => d.ServiceType == typeof(OpenAIProviderRegistrationMarker) &&
+                              d.ImplementationInstance is OpenAIProviderRegistrationMarker marker &&
                               string.Equals(marker.ProviderName, providerName, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
-                $"An OpenAI-compatible provider named '{providerName}' is already registered. Provider names must be unique.");
+                $"A provider named '{providerName}' is already registered. Provider names must be unique.");
         }
 
-        services.AddSingleton(new OpenAICompatibleRegistrationMarker(providerName));
+        services.AddSingleton(new OpenAIProviderRegistrationMarker(providerName, IsCompatible: true));
 
         services.AddOptions<OpenAICompatibleOptions>(providerName)
             .Configure(configure)
@@ -75,6 +75,6 @@ public static class OpenAICompatibleServiceCollectionExtensions
 
         return services;
     }
-
-    private sealed record OpenAICompatibleRegistrationMarker(string ProviderName);
 }
+
+internal sealed record OpenAIProviderRegistrationMarker(string ProviderName, bool IsCompatible);

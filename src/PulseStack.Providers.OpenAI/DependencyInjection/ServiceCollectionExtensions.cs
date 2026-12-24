@@ -39,6 +39,22 @@ public static class ServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
 
+        if (services.Any(d => d.ServiceType == typeof(OpenAIProviderRegistrationMarker) &&
+                              d.ImplementationInstance is OpenAIProviderRegistrationMarker marker &&
+                              marker.IsCompatible &&
+                              string.Equals(marker.ProviderName, "OpenAI", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException(
+                "A provider named 'OpenAI' is already registered. Provider names must be unique.");
+        }
+
+        if (!services.Any(d => d.ServiceType == typeof(OpenAIProviderRegistrationMarker) &&
+                               d.ImplementationInstance is OpenAIProviderRegistrationMarker marker &&
+                               !marker.IsCompatible))
+        {
+            services.AddSingleton(new OpenAIProviderRegistrationMarker("OpenAI", IsCompatible: false));
+        }
+
         services.AddOptions<OpenAIOptions>()
             .Configure(configure)
             .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),

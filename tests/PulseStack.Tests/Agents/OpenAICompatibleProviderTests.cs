@@ -99,6 +99,33 @@ public sealed class OpenAICompatibleProviderTests
         Assert.Contains("already registered", error.Message);
     }
 
+    [Fact]
+    public void Built_in_OpenAI_provider_name_cannot_be_reused()
+    {
+        var services = new ServiceCollection();
+        services.UseOpenAI("test-key");
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            services.UseOpenAICompatible("OpenAI", o =>
+            {
+                o.Endpoint = "http://localhost:1234/v1";
+                o.Model = "local-model";
+            }));
+
+        Assert.Contains("Provider names must be unique", error.Message);
+
+        var compatibleFirst = new ServiceCollection();
+        compatibleFirst.UseOpenAICompatible("openai", o =>
+        {
+            o.Endpoint = "http://localhost:1234/v1";
+            o.Model = "local-model";
+        });
+
+        var builtInError = Assert.Throws<InvalidOperationException>(() =>
+            compatibleFirst.UseOpenAI("test-key"));
+        Assert.Contains("Provider names must be unique", builtInError.Message);
+    }
+
     [Theory]
     [InlineData("", "model")]
     [InlineData("not a url", "model")]
