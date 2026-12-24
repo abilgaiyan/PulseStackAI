@@ -170,17 +170,13 @@ Developers should write code that resembles business workflows.
 Good:
 
 ```csharp
-Workflow.Create()
-
-    .Run()
-
-    .If()
-
-    .Parallel()
-
-    .Retry()
-
-    .Build();
+// Illustrative shape only. Do not generate Workflow.Create(...);
+// use DurableWorkflowStep and see llms.txt for the verified API.
+workflow
+    .Run(agent)
+    .If(condition, then)
+    .Parallel(branchA, branchB)
+    .Retry(step);
 ```
 
 Avoid exposing runtime mechanics in the public API.
