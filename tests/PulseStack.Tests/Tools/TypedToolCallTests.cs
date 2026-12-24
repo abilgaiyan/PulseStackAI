@@ -3,7 +3,7 @@ using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Tools;
 using PulseStack.Agents.Runtime;
 using PulseStack.Agents.Runtime.Diagnostics;
-using PulseStack.Agents.Runtime.Tools;
+using ToolCallParser = PulseStack.Agents.Runtime.Tools.ToolCallParser;
 using PulseStack.Core.Security;
 using PulseStack.Core.Testing;
 using PulseStack.Core.Tools;
