@@ -216,6 +216,7 @@ MeridianWorks is external development-package consumption and application confor
 | Configure execution accounting | [Execution Accounting Guide](docs/guides/execution-accounting.md) |
 | Test agents, workflows and applications offline | [Developer Testing Guide](docs/guides/developer-testing.md) |
 | Consume development packages | [Development Package Guide](docs/guides/development-packages.md) |
+| Add a custom model provider plugin | [Provider Plugin Guide](docs/guides/provider-plugins.md) |
 | Inspect external reference evidence | [MeridianWorks Reference Application](docs/reference/meridianworks.md) |
 | Review historical decisions and milestone records | [Engineering](docs/Engineering/) |
 

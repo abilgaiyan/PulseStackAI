@@ -1,8 +1,7 @@
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PulseStack.Abstractions.Chat;
-using PulseStack.Abstractions.Models;
+using Microsoft.Extensions.Options;
+using PulseStack.Core.DependencyInjection;
 using PulseStack.Providers.Gemini.Factories;
 using PulseStack.Providers.Gemini.Models;
 using PulseStack.Providers.Gemini.Options;
@@ -11,9 +10,6 @@ namespace PulseStack.Providers.Gemini.DependencyInjection;
 
 public static class GeminiServiceCollectionExtensions
 {
-    private static readonly Func<IServiceProvider, ChatClientFactoryRegistration> FactoryRegistration =
-        sp => new("Gemini", sp.GetRequiredService<GeminiChatClientFactory>());
-
     public static IServiceCollection UseGemini(
         this IServiceCollection services,
         string apiKey,
@@ -52,27 +48,17 @@ public static class GeminiServiceCollectionExtensions
     private static void RegisterServices(
         IServiceCollection services)
     {
+        services.TryAddPulseStackProvider<GeminiChatClientFactory>(
+            "Gemini",
+            provider => provider.GetRequiredService<GeminiChatClientFactory>(),
+            provider => provider.GetRequiredService<GeminiModelCatalogSource>(),
+            provider =>
+            {
+                var options = provider.GetRequiredService<IOptions<GeminiOptions>>().Value;
+                return provider.GetRequiredService<GeminiChatClientFactory>().Create(options.Model);
+            });
+
         services.TryAddSingleton<GeminiChatClientFactory>();
-
-        services.TryAddSingleton<IChatClient>(provider =>
-        {
-            var options = provider
-                .GetRequiredService<Microsoft.Extensions.Options.IOptions<GeminiOptions>>()
-                .Value;
-
-            return provider
-                .GetRequiredService<GeminiChatClientFactory>()
-                .Create(options.Model);
-        });
-
-        if (!services.Any(descriptor =>
-                descriptor.ServiceType == typeof(ChatClientFactoryRegistration) &&
-                ReferenceEquals(descriptor.ImplementationFactory, FactoryRegistration)))
-            services.AddSingleton(FactoryRegistration);
-
-        services.TryAddEnumerable(
-            ServiceDescriptor.Singleton<
-                IModelCatalogSource,
-                GeminiModelCatalogSource>());
+        services.TryAddSingleton<GeminiModelCatalogSource>();
     }
 }

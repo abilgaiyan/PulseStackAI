@@ -1,9 +1,7 @@
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using PulseStack.Abstractions.Chat;
-using PulseStack.Abstractions.Models;
+using PulseStack.Core.DependencyInjection;
 using PulseStack.Providers.Ollama.Factories;
 using PulseStack.Providers.Ollama.Models;
 using PulseStack.Providers.Ollama.Options;
@@ -12,9 +10,6 @@ namespace PulseStack.Providers.Ollama.DependencyInjection;
 
 public static class OllamaServiceCollectionExtensions
 {
-    private static readonly Func<IServiceProvider, ChatClientFactoryRegistration> FactoryRegistration =
-        sp => new("Ollama", sp.GetRequiredService<OllamaChatClientFactory>());
-
     public static IServiceCollection UseOllama(
         this IServiceCollection services,
         string endpoint,
@@ -41,6 +36,16 @@ public static class OllamaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
 
+        services.TryAddPulseStackProvider<OllamaChatClientFactory>(
+            "Ollama",
+            provider => provider.GetRequiredService<OllamaChatClientFactory>(),
+            provider => provider.GetRequiredService<OllamaModelCatalogSource>(),
+            provider =>
+            {
+                var options = provider.GetRequiredService<IOptions<OllamaOptions>>().Value;
+                return provider.GetRequiredService<OllamaChatClientFactory>().Create(options.Model);
+            });
+
         services.AddOptions<OllamaOptions>()
             .Configure(configure)
             .Validate(options => !string.IsNullOrWhiteSpace(options.Endpoint),
@@ -50,27 +55,7 @@ public static class OllamaServiceCollectionExtensions
 
         services.AddHttpClient();
         services.TryAddSingleton<OllamaChatClientFactory>();
-
-        services.TryAddSingleton<IChatClient>(provider =>
-        {
-            var options = provider
-                .GetRequiredService<IOptions<OllamaOptions>>()
-                .Value;
-
-            return provider
-                .GetRequiredService<OllamaChatClientFactory>()
-                .Create(options.Model);
-        });
-
-        if (!services.Any(descriptor =>
-                descriptor.ServiceType == typeof(ChatClientFactoryRegistration) &&
-                ReferenceEquals(descriptor.ImplementationFactory, FactoryRegistration)))
-            services.AddSingleton(FactoryRegistration);
-
-        services.TryAddEnumerable(
-            ServiceDescriptor.Singleton<
-                IModelCatalogSource,
-                OllamaModelCatalogSource>());
+        services.TryAddSingleton<OllamaModelCatalogSource>();
 
         return services;
     }
