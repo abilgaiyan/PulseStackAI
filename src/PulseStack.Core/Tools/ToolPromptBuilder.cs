@@ -19,6 +19,12 @@ public static class ToolPromptBuilder
             sb.AppendLine($"Category: {tool.Category}");
             sb.AppendLine($"Description: {tool.Description}");
 
+            if (tool.InputSchema is { } schema)
+            {
+                sb.AppendLine(
+                    $"Input schema (JSON): {schema.ToJsonString()}");
+            }
+
             if (tool.Tags.Count > 0)
             {
                 sb.AppendLine(
@@ -35,6 +41,18 @@ public static class ToolPromptBuilder
           "input": "tool input"
         }
         """);
+
+        if (tools.Any(tool => tool.InputSchema is not null))
+        {
+            sb.AppendLine("""
+            For a tool that lists an input schema, "input" must be a JSON object matching that schema:
+
+            {
+              "tool": "tool_name",
+              "input": { "field": "value" }
+            }
+            """);
+        }
 
         return sb.ToString();
     }

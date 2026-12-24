@@ -1,5 +1,7 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace PulseStack.Abstractions.Tools;
 
@@ -11,7 +13,8 @@ public sealed class DelegateTool<TInput, TOutput> : ITool
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
     };
 
     private readonly Func<TInput, CancellationToken, Task<TOutput>> _handler;
@@ -104,23 +107,27 @@ public sealed class DelegateTool<TInput, TOutput> : ITool
         return ToolExecutionResult<TOutput>.Success(output);
     }
 
-    private static JsonObject BuildObjectSchema(Type type)
+    private const int MaxSchemaDepth = 4;
+
+    private static JsonObject BuildObjectSchema(Type type, int depth = 0)
     {
         var properties = new JsonObject();
         var required = new JsonArray();
 
         foreach (var prop in type.GetProperties())
         {
-            if (!prop.CanRead)
+            if (!prop.CanRead || prop.GetIndexParameters().Length > 0)
                 continue;
 
-            var jsonName = JsonNamingPolicy.CamelCase.ConvertName(prop.Name);
-            properties[jsonName] = new JsonObject
-            {
-                ["type"] = MapJsonType(Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType)
-            };
+            var jsonName = prop.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
+                           ?? JsonOptions.PropertyNamingPolicy?.ConvertName(prop.Name)
+                           ?? prop.Name;
+            properties[jsonName] = BuildTypeSchema(prop.PropertyType, depth + 1);
 
-            if (Nullable.GetUnderlyingType(prop.PropertyType) is null)
+            var isNullableValue = Nullable.GetUnderlyingType(prop.PropertyType) is not null;
+            var isNullableReference = !prop.PropertyType.IsValueType &&
+                                      new NullabilityInfoContext().Create(prop).ReadState == NullabilityState.Nullable;
+            if (!isNullableValue && !isNullableReference)
                 required.Add(jsonName);
         }
 
@@ -137,18 +144,65 @@ public sealed class DelegateTool<TInput, TOutput> : ITool
         return schema;
     }
 
-    private static string MapJsonType(Type type)
+    private static JsonObject BuildTypeSchema(Type type, int depth)
     {
-        if (type == typeof(string) || type == typeof(Guid) || type == typeof(DateTimeOffset))
+        type = Nullable.GetUnderlyingType(type) ?? type;
+
+        if (type.IsEnum)
+        {
+            var names = new JsonArray();
+            foreach (var name in Enum.GetNames(type))
+                names.Add(name);
+
+            return new JsonObject { ["type"] = "string", ["enum"] = names };
+        }
+
+        var simple = MapSimpleType(type);
+        if (simple is not null)
+            return new JsonObject { ["type"] = simple };
+
+        if (IsDictionary(type))
+            return new JsonObject { ["type"] = "object" };
+
+        var elementType = type.IsArray
+            ? type.GetElementType()
+            : type.IsGenericType && typeof(System.Collections.IEnumerable).IsAssignableFrom(type)
+                ? type.GetGenericArguments().FirstOrDefault()
+                : null;
+
+        if (type.IsArray || (elementType is not null && type != typeof(string)))
+        {
+            var array = new JsonObject { ["type"] = "array" };
+            if (elementType is not null)
+                array["items"] = BuildTypeSchema(elementType, depth + 1);
+            return array;
+        }
+
+        // Nested objects: describe their properties, but stop at a fixed depth so that
+        // recursive types cannot expand forever.
+        return depth >= MaxSchemaDepth
+            ? new JsonObject { ["type"] = "object" }
+            : BuildObjectSchema(type, depth);
+    }
+
+    private static bool IsDictionary(Type type)
+        => typeof(System.Collections.IDictionary).IsAssignableFrom(type) ||
+           type.GetInterfaces().Append(type).Any(candidate =>
+               candidate.IsGenericType &&
+               candidate.GetGenericTypeDefinition() is var definition &&
+               (definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>)));
+
+    private static string? MapSimpleType(Type type)
+    {
+        if (type == typeof(string) || type == typeof(Guid) || type == typeof(DateTimeOffset) ||
+            type == typeof(DateTime) || type == typeof(Uri))
             return "string";
         if (type == typeof(bool))
             return "boolean";
-        if (type == typeof(int) || type == typeof(long))
+        if (type == typeof(int) || type == typeof(long) || type == typeof(short) || type == typeof(byte))
             return "integer";
         if (type == typeof(float) || type == typeof(double) || type == typeof(decimal))
             return "number";
-        if (type.IsArray)
-            return "array";
-        return "object";
+        return null;
     }
 }

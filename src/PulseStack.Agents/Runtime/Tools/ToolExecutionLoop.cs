@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using PulseStack.Abstractions.Tools;
 using PulseStack.Agents.Models;
@@ -50,44 +48,7 @@ internal sealed class ToolExecutionLoop
 
     private static IReadOnlyCollection<ToolCall>
         ExtractToolCalls(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return [];
-        }
-
-        var matches = Regex.Matches(
-            text,
-            @"\{[\s\S]*?""tool""[\s\S]*?""input""[\s\S]*?\}",
-            RegexOptions.IgnoreCase);
-
-        var results = new List<ToolCall>();
-
-        foreach (Match match in matches)
-        {
-            try
-            {
-                var toolCall =
-                    JsonSerializer.Deserialize<ToolCall>(
-                        match.Value,
-                        new JsonSerializerOptions
-                        {
-                            PropertyNameCaseInsensitive = true
-                        });
-
-                if (toolCall is not null)
-                {
-                    results.Add(toolCall);
-                }
-            }
-            catch
-            {
-                // Ignore invalid tool JSON
-            }
-        }
-
-        return results;
-    }
+        => ToolCallParser.Extract(text);
 }
 
 internal sealed class ToolExecutionLoopResult
