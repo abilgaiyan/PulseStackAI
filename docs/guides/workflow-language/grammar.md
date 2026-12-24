@@ -199,6 +199,26 @@ Those definitions are inputs to the Workflow-step definitions; they are not runt
 
 This keeps the persisted authoring representation separate from the older runtime builder, whose conditions, selectors, and loops can be expressed with runtime-oriented objects or delegates.
 
+## Reading earlier step output
+
+When a step succeeds, the runtime records its output in the workflow context under
+`StepOutputKeys.For(stepName)` (`step:{name}:output`). The name is the agent name for a Run
+step and the authored name for Parallel, Conditional and other composite steps.
+
+A later declarative value can read it by name instead of relying on "the previous output":
+
+```csharp
+var researcherOutput = new ContextItemValueDefinition
+{
+    Key = StepOutputKeys.For("Researcher")
+};
+```
+
+Rules: failed and skipped steps record nothing; if a name repeats or a step runs again (loop,
+retry), the latest output wins; inside a Parallel step only the direct branches are recorded,
+once all branches have finished. Parallel still joins its branch outputs with a newline into
+the current output.
+
 ## What this grammar produces
 
 The durable grammar produces a declarative tree:

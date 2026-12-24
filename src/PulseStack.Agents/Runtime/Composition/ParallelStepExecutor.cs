@@ -32,14 +32,22 @@ internal sealed class ParallelStepExecutor
             ParallelStep.Steps
                 .Select(async child =>
                 {
+                    StepOutputRecorder.EnterParallelBranch();
+
                     return await ExecuteStepAsync(
                         child,
                         context,
-                        cancellationToken);
+                        cancellationToken,
+                        recordOutput: false);
                 });
 
         var results =
             await Task.WhenAll(tasks);
+
+        // Branches ran concurrently on a shared context; record their outputs now,
+        // sequentially and in authored order.
+        foreach (var branchResult in results)
+            StepOutputRecorder.Record(context, branchResult);
 
        var output =
             string.Join(
