@@ -1,9 +1,7 @@
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using PulseStack.Abstractions.Chat;
-using PulseStack.Abstractions.Models;
+using PulseStack.Core.DependencyInjection;
 using PulseStack.Providers.AzureOpenAI.Factories;
 using PulseStack.Providers.AzureOpenAI.Models;
 using PulseStack.Providers.AzureOpenAI.Options;
@@ -12,9 +10,6 @@ namespace PulseStack.Providers.AzureOpenAI.DependencyInjection;
 
 public static class AzureOpenAIServiceCollectionExtensions
 {
-    private static readonly Func<IServiceProvider, ChatClientFactoryRegistration> FactoryRegistration =
-        sp => new("AzureOpenAI", sp.GetRequiredService<AzureOpenAIChatClientFactory>());
-
     public static IServiceCollection UseAzureOpenAI(
         this IServiceCollection services,
         string endpoint,
@@ -42,6 +37,16 @@ public static class AzureOpenAIServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
 
+        services.TryAddPulseStackProvider<AzureOpenAIChatClientFactory>(
+            "AzureOpenAI",
+            provider => provider.GetRequiredService<AzureOpenAIChatClientFactory>(),
+            provider => provider.GetRequiredService<AzureOpenAIModelCatalogSource>(),
+            provider =>
+            {
+                var options = provider.GetRequiredService<IOptions<AzureOpenAIOptions>>().Value;
+                return provider.GetRequiredService<AzureOpenAIChatClientFactory>().Create(options.Deployment);
+            });
+
         services.AddOptions<AzureOpenAIOptions>()
             .Configure(configure)
             .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
@@ -52,27 +57,7 @@ public static class AzureOpenAIServiceCollectionExtensions
                 "AzureOpenAI Deployment is required.");
 
         services.TryAddSingleton<AzureOpenAIChatClientFactory>();
-
-        services.TryAddSingleton<IChatClient>(provider =>
-        {
-            var options = provider
-                .GetRequiredService<IOptions<AzureOpenAIOptions>>()
-                .Value;
-
-            return provider
-                .GetRequiredService<AzureOpenAIChatClientFactory>()
-                .Create(options.Deployment);
-        });
-
-        if (!services.Any(descriptor =>
-                descriptor.ServiceType == typeof(ChatClientFactoryRegistration) &&
-                ReferenceEquals(descriptor.ImplementationFactory, FactoryRegistration)))
-            services.AddSingleton(FactoryRegistration);
-
-        services.TryAddEnumerable(
-            ServiceDescriptor.Singleton<
-                IModelCatalogSource,
-                AzureOpenAIModelCatalogSource>());
+        services.TryAddSingleton<AzureOpenAIModelCatalogSource>();
 
         return services;
     }

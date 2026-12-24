@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PulseStack.Abstractions\PulseStack.Abstractions.csproj" />
+    <ProjectReference Include="..\PulseStack.Core\PulseStack.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -8,7 +8,7 @@ Do NOT generate calls to legacy `Workflow.Create(...)` builders; use `DurableWor
 ## Packages
 
 - `PulseStack.Abstractions` — Contracts for Assets, Agents, Workflows, Tools, Chat, Runtime, and Persistence.
-- `PulseStack.Core` — Asset factories, canonical serialization, file/in-memory storage & catalog, graph loading, realization, and `PulseStack.Core.Testing`.
+- `PulseStack.Core` — Asset factories, canonical serialization, file/in-memory storage & catalog, graph loading, realization, provider plugin registration, and `PulseStack.Core.Testing`.
 - `PulseStack.Agents` — `AgentRuntime`, pipelines, observability observers, costing, `IApplicationPreparer`, `IApplicationInvoker`, and `IApplicationOperation`.
 - `PulseStack.Tools` — Built-in `ITool` implementations (`HttpTool`, `CalculatorTool`, `DateTimeTool`).
 - Providers — `PulseStack.Providers.OpenAI`, `AzureOpenAI`, `Gemini`, `Groq`, `Ollama`, `OpenRouter`.
@@ -65,6 +65,10 @@ Always persist explicit GUID-based `AssetId` and `WorkflowStepId` values. Never 
 ## Defining a Tool
 
 Prefer `DelegateTool<TInput, TOutput>` (typed JSON input, generated parameter schema, instructive errors) or implement `PulseStack.Abstractions.Tools.ITool` with a `ToolDescriptor`. Look up registered tools with `IToolRegistry.GetByName(name)`.
+
+## Adding a Provider Plugin
+
+Provider packages can register an `IChatClientFactory` and `IModelCatalogSource` through `services.AddPulseStackProvider(...)` from `PulseStack.Core.DependencyInjection`. See [the provider plugin guide](docs/guides/provider-plugins.md) for a package authoring example. Provider names are case-insensitively unique among registrations using this API.
 
 ## Offline Unit Testing (No API Key Required)
 
