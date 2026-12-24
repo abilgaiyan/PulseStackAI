@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -49,11 +50,26 @@ public static class ServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
                 "OpenAI ApiKey is required.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
-                "OpenAI Model is required.");
+                "OpenAI Model is required.")
+            .ValidateOnStart();
 
         services.TryAddSingleton<OpenAIChatClientFactory>();
         services.TryAddSingleton<OpenAIModelCatalogSource>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the provider from a configuration section, for example
+    /// <c>configuration.GetSection("PulseStack:Providers:...")</c>. Property names match the options type.
+    /// </summary>
+    public static IServiceCollection UseOpenAI(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        return services.UseOpenAI(options => configuration.Bind(options));
     }
 }

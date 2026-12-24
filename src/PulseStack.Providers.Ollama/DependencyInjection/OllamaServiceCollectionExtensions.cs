@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -51,12 +52,27 @@ public static class OllamaServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Endpoint),
                 "Ollama Endpoint is required.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
-                "Ollama Model is required.");
+                "Ollama Model is required.")
+            .ValidateOnStart();
 
         services.AddHttpClient();
         services.TryAddSingleton<OllamaChatClientFactory>();
         services.TryAddSingleton<OllamaModelCatalogSource>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the provider from a configuration section, for example
+    /// <c>configuration.GetSection("PulseStack:Providers:...")</c>. Property names match the options type.
+    /// </summary>
+    public static IServiceCollection UseOllama(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        return services.UseOllama(options => configuration.Bind(options));
     }
 }

@@ -60,3 +60,16 @@ registered factory by provider name.
 
 See the built-in provider packages for examples with provider-specific options,
 named models, and additional services.
+
+## Configuration binding and startup validation
+
+Every built-in provider can be registered from a configuration section. Property names match the provider's options type:
+
+```csharp
+// appsettings.json: { "PulseStack": { "Groq": { "ApiKey": "...", "Model": "llama-3.3-70b-versatile" } } }
+services.UseGroq(builder.Configuration.GetSection("PulseStack:Groq"));
+
+services.UseOpenAICompatible("LMStudio", builder.Configuration.GetSection("PulseStack:LMStudio"));
+```
+
+Provider options are validated when the host starts (`ValidateOnStart`), so a missing API key or endpoint fails at startup instead of on the first model call. Applications that do not use the generic host can call `provider.GetRequiredService<IStartupValidator>().Validate()` themselves. Collection properties such as `AvailableModels` may not bind from configuration; set them in code.

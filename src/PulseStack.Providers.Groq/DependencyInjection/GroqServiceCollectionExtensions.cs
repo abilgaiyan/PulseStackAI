@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -51,11 +52,26 @@ public static class GroqServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
                 "Groq Model is required.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Endpoint),
-                "Groq Endpoint is required.");
+                "Groq Endpoint is required.")
+            .ValidateOnStart();
 
         services.TryAddSingleton<GroqChatClientFactory>();
         services.TryAddSingleton<GroqModelCatalogSource>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the provider from a configuration section, for example
+    /// <c>configuration.GetSection("PulseStack:Providers:...")</c>. Property names match the options type.
+    /// </summary>
+    public static IServiceCollection UseGroq(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        return services.UseGroq(options => configuration.Bind(options));
     }
 }
