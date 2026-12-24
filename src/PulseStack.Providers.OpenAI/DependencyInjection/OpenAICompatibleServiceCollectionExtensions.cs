@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using PulseStack.Core.DependencyInjection;
@@ -56,8 +57,24 @@ public static class OpenAICompatibleServiceCollectionExtensions
                                  Uri.TryCreate(options.Endpoint, UriKind.Absolute, out _),
                 $"{providerName} Endpoint must be an absolute URL.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
-                $"{providerName} Model is required.");
+                $"{providerName} Model is required.")
+            .ValidateOnStart();
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the provider from a configuration section, for example
+    /// <c>configuration.GetSection("PulseStack:Providers:...")</c>. Property names match the options type.
+    /// </summary>
+    public static IServiceCollection UseOpenAICompatible(
+        this IServiceCollection services,
+        string providerName,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        return services.UseOpenAICompatible(providerName, options => configuration.Bind(options));
     }
 }

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -54,7 +55,8 @@ public static class OpenRouterServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
                 "OpenRouter Model is required.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Endpoint),
-                "OpenRouter Endpoint is required.");
+                "OpenRouter Endpoint is required.")
+            .ValidateOnStart();
 
         services.TryAddSingleton<OpenRouterChatClientFactory>();
         services.TryAddSingleton<OpenRouterModelCatalogSource>();
@@ -66,5 +68,19 @@ public static class OpenRouterServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IModelPricingPolicy, OpenRouterModelPricingPolicy>());
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the provider from a configuration section, for example
+    /// <c>configuration.GetSection("PulseStack:Providers:...")</c>. Property names match the options type.
+    /// </summary>
+    public static IServiceCollection UseOpenRouter(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        return services.UseOpenRouter(options => configuration.Bind(options));
     }
 }

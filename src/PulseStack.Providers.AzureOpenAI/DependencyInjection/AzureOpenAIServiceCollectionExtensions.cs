@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -54,11 +55,26 @@ public static class AzureOpenAIServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Endpoint),
                 "AzureOpenAI Endpoint is required.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Deployment),
-                "AzureOpenAI Deployment is required.");
+                "AzureOpenAI Deployment is required.")
+            .ValidateOnStart();
 
         services.TryAddSingleton<AzureOpenAIChatClientFactory>();
         services.TryAddSingleton<AzureOpenAIModelCatalogSource>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the provider from a configuration section, for example
+    /// <c>configuration.GetSection("PulseStack:Providers:...")</c>. Property names match the options type.
+    /// </summary>
+    public static IServiceCollection UseAzureOpenAI(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        return services.UseAzureOpenAI(options => configuration.Bind(options));
     }
 }

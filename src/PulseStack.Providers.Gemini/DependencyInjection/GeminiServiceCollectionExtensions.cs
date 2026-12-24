@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -38,7 +39,8 @@ public static class GeminiServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
                 "Gemini ApiKey is required.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
-                "Gemini Model is required.");
+                "Gemini Model is required.")
+            .ValidateOnStart();
 
         RegisterServices(services);
 
@@ -60,5 +62,19 @@ public static class GeminiServiceCollectionExtensions
 
         services.TryAddSingleton<GeminiChatClientFactory>();
         services.TryAddSingleton<GeminiModelCatalogSource>();
+    }
+
+    /// <summary>
+    /// Registers the provider from a configuration section, for example
+    /// <c>configuration.GetSection("PulseStack:Providers:...")</c>. Property names match the options type.
+    /// </summary>
+    public static IServiceCollection UseGemini(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        return services.UseGemini(options => configuration.Bind(options));
     }
 }
