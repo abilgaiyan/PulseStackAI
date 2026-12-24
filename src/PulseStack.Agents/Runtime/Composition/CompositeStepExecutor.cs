@@ -29,7 +29,8 @@ internal abstract class CompositeStepExecutor
     protected async Task<StepExecutionResult> ExecuteStepAsync(
         IWorkflowStep step,
         PipelineContext context,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool recordOutput = true)
     {
         var executor =
             Resolver.Resolve(step);
@@ -38,6 +39,7 @@ internal abstract class CompositeStepExecutor
             executor,
             step,
             context,
-            cancellationToken);
+            cancellationToken,
+            recordOutput);
     }
 }

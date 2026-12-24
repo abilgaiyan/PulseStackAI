@@ -12,12 +12,13 @@ internal static class StepExecutionTiming
         IStepExecutor executor,
         IWorkflowStep step,
         PipelineContext context,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool recordOutput = true)
     {
         var started = Stopwatch.GetTimestamp();
         var result = await executor.ExecuteAsync(step, context, cancellationToken);
 
-        return new StepExecutionResult
+        var timed = new StepExecutionResult
         {
             StepName = result.StepName,
             Success = result.Success,
@@ -28,5 +29,12 @@ internal static class StepExecutionTiming
             Failures = result.Failures,
             Duration = Stopwatch.GetElapsedTime(started)
         };
+
+        // Parallel branches share one context and run concurrently, so the parallel
+        // executor records their outputs itself after all branches have finished.
+        if (recordOutput)
+            StepOutputRecorder.Record(context, timed);
+
+        return timed;
     }
 }
