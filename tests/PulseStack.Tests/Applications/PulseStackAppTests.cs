@@ -182,4 +182,11 @@ public sealed class PulseStackIdsTests
         Assert.NotEqual(PulseStackIds.Create("ab", "c"), PulseStackIds.Create("a", "bc"));
         Assert.NotEqual(Guid.Empty, PulseStackIds.Create("app", "project"));
     }
+
+    [Fact]
+    public void Rejects_parts_containing_the_identity_separator()
+    {
+        Assert.Throws<ArgumentException>(() => PulseStackIds.Create("a\u001fb", "c"));
+        Assert.Throws<ArgumentException>(() => PulseStackIds.Create("a", "b\u001fc"));
+    }
 }

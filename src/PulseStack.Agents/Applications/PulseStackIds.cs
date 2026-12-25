@@ -9,7 +9,15 @@ internal static class PulseStackIds
     private static readonly Guid Namespace = new("6f1c2d3e-5a47-4b8e-9c10-7d2e4a8b1f53");
 
     public static Guid Create(params string[] parts)
-        => CreateVersion5(Namespace, string.Join('\u001f', parts));
+    {
+        if (parts.Any(part => part.Contains('\u001f')))
+        {
+            throw new ArgumentException(
+                "ID parts cannot contain the U+001F unit separator.", nameof(parts));
+        }
+
+        return CreateVersion5(Namespace, string.Join('\u001f', parts));
+    }
 
     public static Guid CreateVersion5(Guid namespaceId, string value)
     {
