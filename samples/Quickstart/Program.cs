@@ -1,6 +1,7 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using PulseStack.Abstractions.Tools;
+using PulseStack.Agents.Applications;
 using PulseStack.Core.DependencyInjection;
 using PulseStack.Core.Testing;
 
@@ -44,6 +45,27 @@ var response = await client.GetResponseAsync([
 
 Console.WriteLine($"Model response: {response.Text}");
 Console.WriteLine($"Expected schema: {lookupInvoice.InputSchema.ToJsonString()}");
+
+// 5. Run a whole application offline. AddPulseStackApp declares agents and steps in code,
+//    builds and publishes the definitions, and runs them. With a real provider you would call
+//    UseOpenRouter(...) (or another provider) and name that provider in Model(...) instead.
+var appServices = new ServiceCollection()
+    .UseScriptedModel("offline", () => new ScriptedChatClient([
+        "Invoice INV-1001 is approved and ready for payment."
+    ]))
+    .AddPulseStackApp("Invoice Check", app => app
+        .Agent("Reviewer", agent => agent
+            .Model("Scripted", "offline")
+            .Instructions("Summarize the status of the invoice in one sentence."))
+        .Run("Reviewer"));
+
+await using var appProvider = appServices.BuildServiceProvider();
+var invoiceApp = appProvider.GetRequiredService<IPulseStackApp>();
+
+var appResult = await invoiceApp.RunAsync("Check the status of invoice INV-1001.");
+Console.WriteLine(appResult.Success
+    ? $"Application result: {appResult.Output}"
+    : $"Application failed: {appResult.Error}");
 
 internal sealed record InvoiceRequest(string InvoiceId);
 internal sealed record InvoiceSummary(string InvoiceId, string Vendor, decimal Amount, string Currency, string Status);
