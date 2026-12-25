@@ -1,0 +1,214 @@
+namespace PulseStack.Agents.Applications;
+
+/// <summary>
+/// Declares a small application in code: agents, and the steps that run them.
+/// </summary>
+/// <remarks>
+/// Asset identities are derived from names, so the same declaration always produces the same
+/// identities. Renaming an agent or the application changes its identity; pin it with
+/// <see cref="PulseStackAgentBuilder.WithId"/> or <see cref="WithId"/>.
+/// </remarks>
+public sealed class PulseStackAppBuilder
+{
+    private readonly List<PulseStackAgentBuilder> _agents = [];
+    private readonly List<PulseStackStepSpec> _steps = [];
+
+    internal PulseStackAppBuilder(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        Name = name;
+    }
+
+    internal string Name { get; }
+
+    internal Guid? ProjectId { get; private set; }
+
+    internal string? PersistPath { get; private set; }
+
+    /// <summary>Declares an agent. Its name is used to refer to it from steps.</summary>
+    public PulseStackAppBuilder Agent(string name, Action<PulseStackAgentBuilder> configure)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var agent = new PulseStackAgentBuilder(name);
+        configure(agent);
+        _agents.Add(agent);
+        return this;
+    }
+
+    /// <summary>Adds a step that runs one agent. Steps run in the order they are added.</summary>
+    public PulseStackAppBuilder Run(string agent)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agent);
+
+        _steps.Add(new PulseStackStepSpec(null, [agent]));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a step that runs several agents at the same time. Their outputs are joined,
+    /// one per line, and passed to the next step.
+    /// </summary>
+    public PulseStackAppBuilder Parallel(string name, params string[] agents)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(agents);
+
+        _steps.Add(new PulseStackStepSpec(name, agents));
+        return this;
+    }
+
+    /// <summary>Pins the identity of the application's Project asset.</summary>
+    public PulseStackAppBuilder WithId(Guid id)
+    {
+        if (id == Guid.Empty)
+            throw new ArgumentException("The id cannot be empty.", nameof(id));
+
+        ProjectId = id;
+        return this;
+    }
+
+    /// <summary>
+    /// Keeps definitions in files under <paramref name="path"/> instead of in memory.
+    /// Stored definitions cannot be changed in place: if you edit an agent or prompt, use a new
+    /// path or delete the old one.
+    /// </summary>
+    public PulseStackAppBuilder PersistTo(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        PersistPath = path;
+        return this;
+    }
+
+    internal PulseStackAppDefinition Build()
+    {
+        if (_agents.Count == 0)
+            throw new InvalidOperationException($"Application '{Name}' declares no agents. Add one with Agent(...).");
+
+        if (_steps.Count == 0)
+            throw new InvalidOperationException($"Application '{Name}' declares no steps. Add one with Run(...).");
+
+        var agents = _agents.Select(a => a.Build()).ToArray();
+
+        var duplicate = agents
+            .GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(g => g.Count() > 1);
+        if (duplicate is not null)
+            throw new InvalidOperationException($"Application '{Name}' declares agent '{duplicate.Key}' more than once.");
+
+        var known = agents.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var step in _steps)
+        {
+            if (step.Agents.Count == 0)
+                throw new InvalidOperationException($"Parallel step '{step.Name}' needs at least one agent.");
+
+            foreach (var agent in step.Agents)
+            {
+                if (!known.Contains(agent))
+                {
+                    throw new InvalidOperationException(
+                        $"Application '{Name}' has a step that uses agent '{agent}', but no such agent is declared. " +
+                        $"Declared agents: {string.Join(", ", agents.Select(a => a.Name))}.");
+                }
+            }
+        }
+
+        return new PulseStackAppDefinition(Name, ProjectId, PersistPath, agents, _steps.ToArray());
+    }
+}
+
+/// <summary>Declares one agent of a <see cref="PulseStackAppBuilder"/> application.</summary>
+public sealed class PulseStackAgentBuilder
+{
+    private string? _provider;
+    private string? _model;
+    private string? _instructions;
+    private string? _goal;
+    private string? _role;
+    private Guid? _id;
+
+    internal PulseStackAgentBuilder(string name) => Name = name;
+
+    internal string Name { get; }
+
+    /// <summary>The provider and model id, for example <c>("OpenRouter", "deepseek/deepseek-chat-v3-0324")</c>.</summary>
+    public PulseStackAgentBuilder Model(string provider, string model)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+
+        _provider = provider;
+        _model = model;
+        return this;
+    }
+
+    /// <summary>The system instructions the agent follows.</summary>
+    public PulseStackAgentBuilder Instructions(string instructions)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(instructions);
+
+        _instructions = instructions;
+        return this;
+    }
+
+    /// <summary>What the agent is trying to achieve. Defaults to its instructions.</summary>
+    public PulseStackAgentBuilder Goal(string goal)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(goal);
+
+        _goal = goal;
+        return this;
+    }
+
+    /// <summary>The agent's role. Defaults to the agent name.</summary>
+    public PulseStackAgentBuilder Role(string role)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(role);
+
+        _role = role;
+        return this;
+    }
+
+    /// <summary>Pins the identity of the Agent asset.</summary>
+    public PulseStackAgentBuilder WithId(Guid id)
+    {
+        if (id == Guid.Empty)
+            throw new ArgumentException("The id cannot be empty.", nameof(id));
+
+        _id = id;
+        return this;
+    }
+
+    internal PulseStackAgentSpec Build()
+    {
+        if (string.IsNullOrWhiteSpace(_provider) || string.IsNullOrWhiteSpace(_model))
+            throw new InvalidOperationException($"Agent '{Name}' needs a model. Call Model(provider, model).");
+
+        if (string.IsNullOrWhiteSpace(_instructions))
+            throw new InvalidOperationException($"Agent '{Name}' needs instructions. Call Instructions(...).");
+
+        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id);
+    }
+}
+
+internal sealed record PulseStackAgentSpec(
+    string Name,
+    string Provider,
+    string Model,
+    string Instructions,
+    string Goal,
+    string Role,
+    Guid? Id);
+
+internal sealed record PulseStackStepSpec(string? Name, IReadOnlyList<string> Agents);
+
+internal sealed record PulseStackAppDefinition(
+    string Name,
+    Guid? ProjectId,
+    string? PersistPath,
+    IReadOnlyList<PulseStackAgentSpec> Agents,
+    IReadOnlyList<PulseStackStepSpec> Steps);

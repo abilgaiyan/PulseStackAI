@@ -497,3 +497,32 @@ This guide intentionally does not teach:
 - cleanup of older overlapping guides.
 
 Those concerns retain their existing architecture, specification, engineering-record, or later refactoring ownership.
+
+## Shortcut: declare a small application in code
+
+For small applications the ceremony above (explicit identities, store-all, publish-all) can be replaced by `AddPulseStackApp`. It builds the same Model, Prompt, Agent, Workflow and Project assets, stores and publishes them the first time the application runs, and executes through `IApplicationOperation`.
+
+```csharp
+services.UseOpenRouter(apiKey, "deepseek/deepseek-chat-v3-0324");
+
+services.AddPulseStackApp("Analysis", app => app
+    .Agent("Analyst", a => a
+        .Model("OpenRouter", "deepseek/deepseek-chat-v3-0324")
+        .Instructions("Analyze the supplied text and answer concisely."))
+    .Agent("Reviewer", a => a
+        .Model("OpenRouter", "deepseek/deepseek-chat-v3-0324")
+        .Instructions("Check the analysis for mistakes and improve it."))
+    .Run("Analyst")
+    .Run("Reviewer"));
+
+var analysis = provider.GetRequiredService<IPulseStackApp>();
+var result = await analysis.RunAsync("text to analyze");
+Console.WriteLine(result.Success ? result.Output : result.Error);
+```
+
+- **Identities** are derived from names, so the same code always gives the same identities. Renaming an agent or the application creates a new identity; pin the old one with `a.WithId(guid)` or `app.WithId(guid)`.
+- **Storage** is in memory by default. `app.PersistTo(path)` uses files. Stored definitions are versioned `1.0.0` and cannot be changed in place, so after editing an agent or its instructions, use a new path or delete the old one; the application reports this clearly.
+- **Steps** are `Run(agent)` and `Parallel(name, agents...)`. Defaults: an agent's goal is its instructions and its role is its name.
+- `AddPulseStackApp` composes the core, agent and workflow services and storage itself. You still register the model provider, and one application can be declared per service collection.
+- Call `IPulseStackApp.InitializeAsync()` at startup to fail fast on configuration errors.
+- For multiple applications, conditions, loops, retries or tools, use the explicit authoring described in this guide.
