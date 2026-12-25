@@ -167,12 +167,21 @@ internal sealed class PulseStackApp : IPulseStackApp
         var app = _definition.Name;
         var all = new List<IAsset>();
         var agents = new Dictionary<string, AgentDefinition>(StringComparer.OrdinalIgnoreCase);
+        var sharedModels = new Dictionary<string, ModelAsset>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var spec in _definition.Agents)
         {
-            var model = models.Create(
-                new AssetId(PulseStackIds.Create(app, "model", spec.Name)),
-                new ModelAssetOptions(spec.Provider, spec.Model));
+            // A model's identity is its provider and model, so agents that use the same model
+            // share one Model asset instead of declaring duplicates.
+            var modelKey = $"{spec.Provider}/{spec.Model}";
+            if (!sharedModels.TryGetValue(modelKey, out var model))
+            {
+                model = models.Create(
+                    new AssetId(PulseStackIds.Create(app, "model", spec.Provider, spec.Model)),
+                    new ModelAssetOptions(spec.Provider, spec.Model));
+                sharedModels.Add(modelKey, model);
+                all.Add(model);
+            }
 
             var prompt = prompts.Create(
                 new AssetId(PulseStackIds.Create(app, "prompt", spec.Name)),
@@ -190,7 +199,6 @@ internal sealed class PulseStackApp : IPulseStackApp
                 .UsePrompt(Reference(prompt))
                 .Build();
 
-            all.Add(model);
             all.Add(prompt);
             all.Add(agent);
             agents.Add(spec.Name, agent);
