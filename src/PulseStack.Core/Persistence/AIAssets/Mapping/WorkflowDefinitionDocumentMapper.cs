@@ -52,7 +52,8 @@ internal static class WorkflowDefinitionDocumentMapper
             ParallelStepDefinition parallel => new ParallelStepDocument(
                 stepId,
                 parallel.Name,
-                MapSteps(parallel.Steps, $"{path}.steps")),
+                MapSteps(parallel.Steps, $"{path}.steps"),
+                parallel.LabelOutputs),
             ConditionalStepDefinition conditional => new ConditionalStepDocument(
                 stepId,
                 conditional.Name,
@@ -115,10 +116,25 @@ internal static class WorkflowDefinitionDocumentMapper
         return condition switch
         {
             NamedConditionDefinition named => new NamedConditionDocument(named.Name),
+            ValueConditionDefinition value => new ValueConditionDocument(
+                ToDocument(value.Value, $"{path}.value"),
+                OperatorToWire(value.Operator, path),
+                value.Operand,
+                value.IgnoreCase,
+                value.Negate),
             _ => throw new NotSupportedException(
                 $"Workflow condition type '{condition.GetType().FullName}' is not supported for mapping at '{path}'.")
         };
     }
+
+    private static string OperatorToWire(ValueConditionOperator op, string path) => op switch
+    {
+        ValueConditionOperator.Equals => "equals",
+        ValueConditionOperator.Contains => "contains",
+        ValueConditionOperator.StartsWith => "startsWith",
+        ValueConditionOperator.IsEmpty => "isEmpty",
+        _ => throw new NotSupportedException($"Value condition operator '{op}' is not supported for mapping at '{path}'.")
+    };
 
     private static WorkflowValueDocument ToDocument(WorkflowValueDefinition value, string path)
     {

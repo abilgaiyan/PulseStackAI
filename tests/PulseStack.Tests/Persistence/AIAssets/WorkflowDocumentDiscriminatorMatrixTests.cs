@@ -29,7 +29,8 @@ public sealed class WorkflowDocumentDiscriminatorMatrixTests
     {
         var matrix = new (Type ConcreteType, WorkflowConditionDocumentKind Kind)[]
         {
-            (typeof(NamedConditionDocument), WorkflowConditionDocumentKind.Named)
+            (typeof(NamedConditionDocument), WorkflowConditionDocumentKind.Named),
+            (typeof(ValueConditionDocument), WorkflowConditionDocumentKind.Value)
         };
 
         matrix.Select(entry => entry.ConcreteType).Should().OnlyHaveUniqueItems();

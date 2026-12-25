@@ -105,4 +105,7 @@ public static class AIAssetDocumentValidationCodes
     public const string PackageMemberDependencyBoundaryContradiction = "AD1330";
     public const string PackageMemberDependencyUrnConflict = "AD1340";
     public const string PackageReferenceProjectionMismatch = "AD1350";
+
+    public const string InvalidValueConditionOperator = "AD1360";
+    public const string MissingValueConditionOperand = "AD1370";
 }

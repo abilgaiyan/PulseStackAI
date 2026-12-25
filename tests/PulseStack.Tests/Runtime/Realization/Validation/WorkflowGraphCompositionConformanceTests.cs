@@ -17,6 +17,7 @@ using PulseStack.Abstractions.Workflows;
 using PulseStack.Abstractions.Workflows.Conditions;
 using PulseStack.Abstractions.Workflows.Definitions;
 using PulseStack.Abstractions.Workflows.Steps;
+using PulseStack.Abstractions.Workflows.Values;
 using PulseStack.Agents.DependencyInjection;
 using PulseStack.Core.Assets;
 using PulseStack.Core.DependencyInjection;
@@ -70,6 +71,46 @@ public sealed class WorkflowGraphCompositionConformanceTests
 
         runtime.Should().NotBeNull();
         condition.EvaluationCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ValueCondition_ShouldReconstructValidateAndComposeWithoutNamedBinding()
+    {
+        var services = CreateServices();
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var mapper = scope.ServiceProvider.GetRequiredService<IAIAssetDocumentMapper>();
+        var documentValidator = scope.ServiceProvider.GetRequiredService<IAIAssetDocumentValidator>();
+        var graphValidator = scope.ServiceProvider.GetRequiredService<IWorkflowGraphValidator>();
+        var composer = scope.ServiceProvider.GetRequiredService<IWorkflowComposer>();
+        var authored = CreateWorkflow([
+            new ConditionalStepDefinition
+            {
+                Id = WorkflowStepId.New(),
+                Name = "if-ready",
+                Condition = new ValueConditionDefinition
+                {
+                    Value = new LiteralValueDefinition { Value = "ready" },
+                    Operator = ValueConditionOperator.Equals,
+                    Operand = "ready"
+                },
+                ThenStep = EmptyParallel("then"),
+                ElseStep = EmptyParallel("else")
+            }
+        ]);
+
+        var document = mapper.ToDocument(authored)
+            .Should().BeOfType<WorkflowAssetDocument>().Subject;
+        (await documentValidator.ValidateAsync(document)).IsValid.Should().BeTrue();
+
+        var reconstructed = mapper.FromDocument(document)
+            .Should().BeOfType<WorkflowAsset>().Subject;
+        var readiness = await graphValidator.ValidateAsync(reconstructed);
+
+        readiness.IsValid.Should().BeTrue();
+        var runtime = await composer.ComposeAsync(reconstructed);
+        runtime.Should().NotBeNull();
     }
 
     [Fact]

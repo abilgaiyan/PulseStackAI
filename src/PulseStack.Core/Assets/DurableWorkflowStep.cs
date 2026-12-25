@@ -29,7 +29,8 @@ public static class DurableWorkflowStep
     public static IdentityCompleteWorkflowStep Parallel(
         WorkflowStepId id,
         string name,
-        IEnumerable<IdentityCompleteWorkflowStep> steps)
+        IEnumerable<IdentityCompleteWorkflowStep> steps,
+        bool labelOutputs = false)
     {
         EnsureValidId(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -39,6 +40,7 @@ public static class DurableWorkflowStep
         {
             Id = id,
             Name = name,
+            LabelOutputs = labelOutputs,
             Steps = children.Select(static child => child.Definition).ToArray()
         });
     }

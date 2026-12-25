@@ -264,6 +264,11 @@ public sealed class WorkflowGraphValidator(
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (condition is ValueConditionDefinition)
+        {
+            return;
+        }
+
         if (condition is not NamedConditionDefinition named)
         {
             throw new NotSupportedException(

@@ -5,5 +5,6 @@ namespace PulseStack.Abstractions.Persistence.AIAssets.Documents.Workflows;
 /// </summary>
 public enum WorkflowConditionDocumentKind
 {
-    Named
+    Named,
+    Value
 }

@@ -70,6 +70,7 @@ internal static class WorkflowDocumentDefinitionMapper
         {
             Id = ParseStepId(document.StepId, $"{path}.stepId"),
             Name = document.Name,
+            LabelOutputs = document.LabelOutputs,
             Steps = MapSteps(document.Steps, $"{path}.steps")
         };
     }
@@ -172,7 +173,30 @@ internal static class WorkflowDocumentDefinitionMapper
         return document switch
         {
             NamedConditionDocument named => FromNamedCondition(named, path),
+            ValueConditionDocument value => FromValueCondition(value, path),
             _ => throw Unsupported(path, "Workflow condition", document.GetType())
+        };
+    }
+
+    private static ValueConditionDefinition FromValueCondition(
+        ValueConditionDocument document,
+        string path)
+    {
+        EnsureKind(document, WorkflowConditionDocumentKind.Value, path);
+        return new ValueConditionDefinition
+        {
+            Value = FromDocument(document.Value, $"{path}.value"),
+            Operator = document.Operator switch
+            {
+                "equals" => ValueConditionOperator.Equals,
+                "contains" => ValueConditionOperator.Contains,
+                "startsWith" => ValueConditionOperator.StartsWith,
+                "isEmpty" => ValueConditionOperator.IsEmpty,
+                _ => throw new NotSupportedException($"Value condition operator '{document.Operator}' is not supported at '{path}.operator'.")
+            },
+            Operand = document.Operand,
+            IgnoreCase = document.IgnoreCase,
+            Negate = document.Negate
         };
     }
 
