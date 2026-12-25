@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using PulseStack.Abstractions.Persistence.AIAssets.Storage;
-using PulseStack.Abstractions.Workflows;
+using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Agents.DependencyInjection;
 using PulseStack.Core.Assets;
 using PulseStack.Core.DependencyInjection;

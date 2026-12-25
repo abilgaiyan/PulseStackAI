@@ -6,6 +6,7 @@ using PulseStack.Abstractions.Persistence.AIAssets.Storage;
 using PulseStack.Abstractions.Runtime.Application;
 using PulseStack.Abstractions.Runtime.Invocation.Application;
 using PulseStack.Abstractions.Runtime.Usage;
+using PulseStack.Abstractions.Workflows;
 using PulseStack.Agents.Builders;
 using PulseStack.Core.Assets;
 
@@ -78,7 +79,7 @@ internal sealed class PulseStackApp : IPulseStackApp
         var operation = scope.ServiceProvider.GetRequiredService<IApplicationOperation>();
 
         var outcome = await operation
-            .ExecuteAsync(_projectKey!, new ApplicationInvocationRequest(input), cancellationToken)
+            .ExecuteAsync(_projectKey!.Value, new ApplicationInvocationRequest(input), cancellationToken)
             .ConfigureAwait(false);
 
         return outcome switch
