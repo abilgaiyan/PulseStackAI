@@ -40,6 +40,7 @@ internal static class WorkflowDocumentCanonicalJsonWriter
                 break;
             case ParallelStepDocument parallel:
                 writer.WriteString("kind", "parallel");
+                if (parallel.LabelOutputs) writer.WriteBoolean("labelOutputs", true);
                 WriteString(writer, "name", parallel.Name);
                 WriteString(writer, "stepId", parallel.StepId);
                 writer.WritePropertyName("steps"); writer.WriteStartArray();
@@ -92,6 +93,18 @@ internal static class WorkflowDocumentCanonicalJsonWriter
 
     private static void WriteCondition(Utf8JsonWriter writer, WorkflowConditionDocument condition)
     {
+        if (condition is ValueConditionDocument valueCondition && condition.Kind == WorkflowConditionDocumentKind.Value)
+        {
+            writer.WriteStartObject();
+            writer.WriteBoolean("ignoreCase", valueCondition.IgnoreCase);
+            writer.WriteString("kind", "value");
+            writer.WriteBoolean("negate", valueCondition.Negate);
+            if (valueCondition.Operand is not null) WriteString(writer, "operand", valueCondition.Operand);
+            WriteString(writer, "operator", valueCondition.Operator);
+            writer.WritePropertyName("value"); WriteValue(writer, valueCondition.Value);
+            writer.WriteEndObject();
+            return;
+        }
         if (condition is not NamedConditionDocument named || condition.Kind != WorkflowConditionDocumentKind.Named)
             throw Unrepresentable("kind", condition.Kind.ToString());
         writer.WriteStartObject();

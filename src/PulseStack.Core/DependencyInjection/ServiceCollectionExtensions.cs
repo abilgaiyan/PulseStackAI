@@ -87,7 +87,8 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<ConditionBindingCatalog>());
         services.TryAddSingleton<IConditionBindingResolver>(sp =>
             new ConditionBindingResolver(
-                sp.GetRequiredService<ConditionBindingCatalog>()));
+                sp.GetRequiredService<ConditionBindingCatalog>(),
+                sp.GetRequiredService<IWorkflowValueEvaluator>()));
         services.TryAddSingleton<IWorkflowValueEvaluator, WorkflowValueEvaluator>();
         services.TryAddScoped<IWorkflowComposer, WorkflowComposer>();
 

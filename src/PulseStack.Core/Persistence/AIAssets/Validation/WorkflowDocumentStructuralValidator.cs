@@ -146,6 +146,28 @@ internal static class WorkflowDocumentStructuralValidator
             AddError(errors, AIAssetDocumentValidationCodes.MissingWorkflowCondition, "Workflow condition is required.", path);
             return;
         }
+        if (condition is ValueConditionDocument valueCondition)
+        {
+            if (condition.Kind != WorkflowConditionDocumentKind.Value)
+            {
+                AddError(errors, AIAssetDocumentValidationCodes.WorkflowConditionTypeMismatch, "Workflow condition type does not match its discriminator.", $"{path}.kind");
+                return;
+            }
+            ValidateValue(valueCondition.Value, $"{path}.value", errors, cancellationToken);
+            var isEmpty = StringComparer.Ordinal.Equals(valueCondition.Operator, "isEmpty");
+            if (!isEmpty
+                && !StringComparer.Ordinal.Equals(valueCondition.Operator, "equals")
+                && !StringComparer.Ordinal.Equals(valueCondition.Operator, "contains")
+                && !StringComparer.Ordinal.Equals(valueCondition.Operator, "startsWith"))
+            {
+                AddError(errors, AIAssetDocumentValidationCodes.InvalidValueConditionOperator, "Value condition operator must be equals, contains, startsWith or isEmpty.", $"{path}.operator");
+            }
+            else if (!isEmpty && valueCondition.Operand is null)
+            {
+                AddError(errors, AIAssetDocumentValidationCodes.MissingValueConditionOperand, "Value condition operand is required for this operator.", $"{path}.operand");
+            }
+            return;
+        }
         if (condition is not NamedConditionDocument named)
         {
             AddError(errors, AIAssetDocumentValidationCodes.UnsupportedWorkflowCondition, "Workflow condition type is not supported.", path);

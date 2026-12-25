@@ -11,6 +11,8 @@ public sealed class ParallelStep : IWorkflowStep
 
     public string Name { get; }
 
+    public bool LabelOutputs { get; }
+
     public IReadOnlyList<IWorkflowStep> Steps
         => _steps;
 
@@ -26,12 +28,14 @@ public sealed class ParallelStep : IWorkflowStep
 
     public ParallelStep(
         WorkflowStepId id,
-        string name)
+        string name,
+        bool labelOutputs = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         Id = id;
         Name = name;
+        LabelOutputs = labelOutputs;
     }
 
     public ParallelStep Add(

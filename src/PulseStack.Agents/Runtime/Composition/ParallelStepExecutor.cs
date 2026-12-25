@@ -49,12 +49,18 @@ internal sealed class ParallelStepExecutor
         foreach (var branchResult in results)
             StepOutputRecorder.Record(context, branchResult);
 
-       var output =
-            string.Join(
-                Environment.NewLine,
-                results
-                    .Select(x => x.Output)
-                    .Where(x => !string.IsNullOrWhiteSpace(x)));
+        var output =
+            ParallelStep.LabelOutputs
+                ? string.Join(
+                    Environment.NewLine + Environment.NewLine,
+                    results
+                        .Where(x => !string.IsNullOrWhiteSpace(x.Output))
+                        .Select(x => $"## {x.StepName}{Environment.NewLine}{x.Output}"))
+                : string.Join(
+                    Environment.NewLine,
+                    results
+                        .Select(x => x.Output)
+                        .Where(x => !string.IsNullOrWhiteSpace(x)));
 
         context.CurrentOutput = output;
 

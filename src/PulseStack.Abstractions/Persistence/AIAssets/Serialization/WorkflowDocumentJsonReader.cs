@@ -32,8 +32,9 @@ internal static class WorkflowDocumentJsonReader
 
     private static ParallelStepDocument ReadParallel(JsonElement e)
     {
-        Validate(e, ["kind", "name", "steps", "stepId"]);
-        return new ParallelStepDocument(String(e, "stepId"), String(e, "name"), ReadSteps(AIAssetDocumentJsonReader.Required(e, "steps")));
+        AIAssetDocumentJsonReader.EnsureObject(e, "workflow", ["kind", "labelOutputs", "name", "steps", "stepId"], ["kind", "name", "steps", "stepId"]);
+        var labelOutputs = e.TryGetProperty("labelOutputs", out _) && Boolean(e, "labelOutputs");
+        return new ParallelStepDocument(String(e, "stepId"), String(e, "name"), ReadSteps(AIAssetDocumentJsonReader.Required(e, "steps")), labelOutputs);
     }
 
     private static ConditionalStepDocument ReadConditional(JsonElement e)
@@ -88,6 +89,14 @@ internal static class WorkflowDocumentJsonReader
     {
         EnsureObjectAndDiscriminator(e, "condition");
         var kind = ReadKind(e);
+        if (StringComparer.Ordinal.Equals(kind, "value"))
+        {
+            AIAssetDocumentJsonReader.EnsureObject(e, "workflow", ["ignoreCase", "kind", "negate", "operand", "operator", "value"],
+                ["ignoreCase", "kind", "negate", "operator", "value"]);
+            var operand = e.TryGetProperty("operand", out _) ? String(e, "operand") : null;
+            return new ValueConditionDocument(ReadValue(AIAssetDocumentJsonReader.Required(e, "value")), String(e, "operator"),
+                operand, Boolean(e, "ignoreCase"), Boolean(e, "negate"));
+        }
         if (!StringComparer.Ordinal.Equals(kind, "named")) throw Unknown("workflow condition", kind);
         Validate(e, ["kind", "name"]);
         return new NamedConditionDocument(String(e, "name"));

@@ -139,7 +139,8 @@ public sealed class WorkflowComposer : IWorkflowComposer
 
         var runtime = new ParallelStep(
             step.Id,
-            step.Name);
+            step.Name,
+            step.LabelOutputs);
 
         foreach (var child in step.Steps)
         {
