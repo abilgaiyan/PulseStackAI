@@ -73,6 +73,22 @@ var checks = DurableWorkflowStep.Parallel(
 
 Every child must already be an `IdentityCompleteWorkflowStep`.
 
+By default the branch outputs are joined with a newline. Pass `labelOutputs: true` to get
+Markdown sections instead, one per branch in authored order, headed by the branch step name:
+
+```csharp
+var checks = DurableWorkflowStep.Parallel(parallelStepId, "Checks", new[] { policyCheck, riskCheck },
+    labelOutputs: true);
+// ## Policy
+// policy ok
+//
+// ## Risk
+// risk low
+```
+
+`labelOutputs` is off by default and is only written to the persisted document when `true`, so
+existing workflows keep their versions and hashes. Branches with empty output are omitted.
+
 ### Conditional
 
 ```csharp
@@ -199,6 +215,27 @@ Those definitions are inputs to the Workflow-step definitions; they are not runt
 
 This keeps the persisted authoring representation separate from the older runtime builder, whose conditions, selectors, and loops can be expressed with runtime-oriented objects or delegates.
 
+### Value conditions
+
+A condition of kind `value` compares a declarative value with an operand, so simple routing
+needs no registered named condition:
+
+```csharp
+new ValueConditionDefinition
+{
+    Value = new ContextItemValueDefinition { Key = StepOutputKeys.For("Risk") },
+    Operator = ValueConditionOperator.Contains,   // Equals, Contains, StartsWith, IsEmpty
+    Operand = "high",
+    IgnoreCase = true,                            // default false (ordinal)
+    Negate = false                                // invert the result
+}
+```
+
+The value is converted to a string (invariant culture, `null` becomes empty). `IsEmpty` is true
+for null, empty or whitespace and takes no operand. Persisted form: `{"ignoreCase":true,"kind":"value",
+"negate":false,"operand":"high","operator":"contains","value":{...}}`. Validation codes: AD1360
+(unknown operator), AD1370 (missing operand).
+
 ## Reading earlier step output
 
 When a step succeeds, the runtime records its output in the workflow context under
@@ -216,8 +253,8 @@ var researcherOutput = new ContextItemValueDefinition
 
 Rules: failed and skipped steps record nothing; if a name repeats or a step runs again (loop,
 retry), the latest output wins; inside a Parallel step only the direct branches are recorded,
-once all branches have finished. Parallel still joins its branch outputs with a newline into
-the current output.
+once all branches have finished. Parallel joins its branch outputs with a newline into the
+current output (or as labelled Markdown sections, see Parallel above).
 
 ## What this grammar produces
 
