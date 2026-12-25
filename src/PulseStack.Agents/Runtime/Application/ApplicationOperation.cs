@@ -1,6 +1,8 @@
 using PulseStack.Abstractions.Assets;
 using PulseStack.Abstractions.Runtime.Application;
+using System.Runtime.CompilerServices;
 using PulseStack.Abstractions.Runtime.Invocation.Application;
+using PulseStack.Abstractions.Runtime.Pipeline;
 
 namespace PulseStack.Agents.Runtime.Application;
 
@@ -47,6 +49,44 @@ internal sealed class ApplicationOperation : IApplicationOperation
                     .ConfigureAwait(false);
 
                 return new ApplicationOperationResult.InvocationOutcome(invocationResult);
+
+            default:
+                throw new InvalidOperationException(
+                    "The application preparer returned an invalid preparation result.");
+        }
+    }
+
+    public async IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(
+        AssetDefinitionKey projectKey,
+        ApplicationInvocationRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var preparationResult = await _preparer
+            .PrepareAsync(projectKey, cancellationToken)
+            .ConfigureAwait(false);
+
+        switch (preparationResult)
+        {
+            case ApplicationPreparationResult.LoadOutcome loadOutcome:
+                throw new ApplicationOperationException(
+                    $"The application could not be loaded: {loadOutcome.Result}",
+                    new ApplicationOperationResult.LoadOutcome(loadOutcome.Result));
+
+            case ApplicationPreparationResult.RealizationOutcome realizationOutcome:
+                throw new ApplicationOperationException(
+                    $"The application could not be prepared: {realizationOutcome.Result}",
+                    new ApplicationOperationResult.RealizationOutcome(realizationOutcome.Result));
+
+            case ApplicationPreparationResult.Success success:
+                await foreach (var progress in _invoker
+                    .InvokeStreamAsync(success.Application, request, cancellationToken)
+                    .WithCancellation(cancellationToken)
+                    .ConfigureAwait(false))
+                {
+                    yield return progress;
+                }
+
+                yield break;
 
             default:
                 throw new InvalidOperationException(
