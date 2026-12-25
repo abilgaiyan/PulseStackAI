@@ -1,4 +1,4 @@
-using PulseStack.Abstractions.Workflows.Definitions;
+using PulseStack.Abstractions.Workflows.Values;
 
 namespace PulseStack.Abstractions.Workflows.Conditions;
 
