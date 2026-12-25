@@ -15,6 +15,8 @@ namespace PulseStack.Agents.Runtime.Composition;
 internal sealed class WorkflowRuntime
     : IWorkflowRuntime
 {
+    private const int ProgressEventBufferCapacity = 8;
+
     private readonly IReadOnlyList<IStepExecutor> _executors;
     private readonly IRuntimeEventDispatcher _eventDispatcher;
 
@@ -40,8 +42,13 @@ internal sealed class WorkflowRuntime
         ArgumentNullException.ThrowIfNull(workflow);
         ArgumentNullException.ThrowIfNull(context);
 
-        var channel = Channel.CreateUnbounded<WorkflowProgressEvent>(
-            new UnboundedChannelOptions { SingleReader = true });
+        var channel = Channel.CreateBounded<WorkflowProgressEvent>(
+            new BoundedChannelOptions(ProgressEventBufferCapacity)
+            {
+                FullMode = BoundedChannelFullMode.Wait,
+                SingleReader = true,
+                SingleWriter = false
+            });
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         // The producer runs on its own async flow so the ambient sink never leaks to the caller.
@@ -51,13 +58,17 @@ internal sealed class WorkflowRuntime
             {
                 using (WorkflowProgressSink.Begin(channel.Writer))
                 {
-                    WorkflowProgressSink.Publish(
-                        new WorkflowStartedProgress(DateTimeOffset.UtcNow, workflow.Name, workflow.Steps.Count));
+                    await WorkflowProgressSink.PublishAsync(
+                            new WorkflowStartedProgress(DateTimeOffset.UtcNow, workflow.Name, workflow.Steps.Count),
+                            cancellation.Token)
+                        .ConfigureAwait(false);
 
                     var result = await ExecuteCoreAsync(workflow, context, cancellation.Token).ConfigureAwait(false);
 
-                    WorkflowProgressSink.Publish(
-                        new WorkflowCompletedProgress(DateTimeOffset.UtcNow, workflow.Name, result));
+                    await WorkflowProgressSink.PublishAsync(
+                            new WorkflowCompletedProgress(DateTimeOffset.UtcNow, workflow.Name, result),
+                            cancellation.Token)
+                        .ConfigureAwait(false);
                 }
 
                 channel.Writer.TryComplete();

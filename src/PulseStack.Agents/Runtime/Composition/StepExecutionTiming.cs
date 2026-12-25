@@ -21,7 +21,10 @@ internal static class StepExecutionTiming
 
         if (WorkflowProgressSink.IsActive)
         {
-            WorkflowProgressSink.Publish(new StepStartedProgress(DateTimeOffset.UtcNow, step.Name, stepKind, parent));
+            await WorkflowProgressSink.PublishAsync(
+                    new StepStartedProgress(DateTimeOffset.UtcNow, step.Name, stepKind, parent),
+                    cancellationToken)
+                .ConfigureAwait(false);
             WorkflowProgressSink.EnterStep(step.Name);
         }
 
@@ -45,7 +48,12 @@ internal static class StepExecutionTiming
             StepOutputRecorder.Record(context, timed);
 
         if (WorkflowProgressSink.IsActive)
-            WorkflowProgressSink.Publish(new StepCompletedProgress(DateTimeOffset.UtcNow, step.Name, stepKind, parent, timed));
+        {
+            await WorkflowProgressSink.PublishAsync(
+                    new StepCompletedProgress(DateTimeOffset.UtcNow, step.Name, stepKind, parent, timed),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         return timed;
     }

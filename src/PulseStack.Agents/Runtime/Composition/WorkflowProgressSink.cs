@@ -22,7 +22,10 @@ internal static class WorkflowProgressSink
 
     public static bool IsActive => Current.Value is not null;
 
-    public static void Publish(WorkflowProgressEvent progress) => Current.Value?.TryWrite(progress);
+    public static ValueTask PublishAsync(
+        WorkflowProgressEvent progress,
+        CancellationToken cancellationToken)
+        => Current.Value?.WriteAsync(progress, cancellationToken) ?? ValueTask.CompletedTask;
 
     /// <summary>Marks <paramref name="stepName"/> as the parent of steps started below this call.</summary>
     public static void EnterStep(string stepName) => Parent.Value = stepName;

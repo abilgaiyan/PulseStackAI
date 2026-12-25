@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using FluentAssertions;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Runtime.Pipeline;
@@ -126,6 +127,31 @@ public sealed class WorkflowStreamingProgressTests
     }
 
     [Fact]
+    public async Task Slow_consumer_applies_backpressure_to_step_execution()
+    {
+        var agent = new CountingAgent();
+        var workflow = new Workflow("Flow")
+            .Add(new LoopStep(
+                "Repeat",
+                _ => Enumerable.Range(0, 10_000).Select(static item => (object)item),
+                new RunStep(agent)));
+        var runtime = WorkflowTestRuntimeFactory.Create();
+        await using var events = runtime
+            .ExecuteStreamAsync(workflow, new PipelineContext())
+            .GetAsyncEnumerator();
+
+        (await events.MoveNextAsync()).Should().BeTrue();
+        events.Current.Should().BeOfType<WorkflowStartedProgress>();
+        for (var attempt = 0; attempt < 500 && agent.InvocationCount < 4; attempt++)
+            await Task.Delay(TimeSpan.FromMilliseconds(10));
+
+        agent.InvocationCount.Should().BeGreaterThanOrEqualTo(4);
+        var countWhileConsumerIsPaused = agent.InvocationCount;
+        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        agent.InvocationCount.Should().Be(countWhileConsumerIsPaused);
+    }
+
+    [Fact]
     public async Task Default_interface_implementation_reports_workflow_level_events()
     {
         IWorkflowRuntime runtime = new MinimalRuntime();
@@ -140,5 +166,30 @@ public sealed class WorkflowStreamingProgressTests
         public Task<WorkflowExecutionResult> ExecuteAsync(
             Workflow workflow, PipelineContext context, CancellationToken cancellationToken = default)
             => Task.FromResult(new WorkflowExecutionResult { Success = true });
+    }
+
+    private sealed class CountingAgent : IAgent
+    {
+        private int _invocationCount;
+
+        public string Name => "Counter";
+
+        public int InvocationCount => Volatile.Read(ref _invocationCount);
+
+        public Task<AgentResponse> RunAsync(string input, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref _invocationCount);
+            return Task.FromResult(new AgentResponse { Text = input });
+        }
+
+        public async IAsyncEnumerable<string> StreamAsync(
+            string input,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return input;
+            await Task.CompletedTask;
+        }
     }
 }
