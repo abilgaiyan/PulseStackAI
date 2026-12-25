@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PulseStack.Abstractions\PulseStack.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\PulseStack.Agents\PulseStack.Agents.csproj" />
     <ProjectReference Include="..\..\src\PulseStack.Core\PulseStack.Core.csproj" />
   </ItemGroup>
 
