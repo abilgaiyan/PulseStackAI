@@ -1,6 +1,8 @@
 using PulseStack.Agents.Runtime.Costing;
 using System.Diagnostics;
 using PulseStack.Agents.Runtime.Usage;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using PulseStack.Abstractions.Agents;
 using PulseStack.Abstractions.Workflows;
 using PulseStack.Abstractions.Workflows.Steps;
@@ -24,10 +26,65 @@ internal sealed class WorkflowRuntime
         _eventDispatcher = eventDispatcher ?? throw new ArgumentNullException(nameof(eventDispatcher));
     }
 
-    public async Task<WorkflowExecutionResult> ExecuteAsync(
+    public Task<WorkflowExecutionResult> ExecuteAsync(
         Workflow workflow,
         PipelineContext context,
         CancellationToken cancellationToken = default)
+        => ExecuteCoreAsync(workflow, context, cancellationToken);
+
+    public async IAsyncEnumerable<WorkflowProgressEvent> ExecuteStreamAsync(
+        Workflow workflow,
+        PipelineContext context,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var channel = Channel.CreateUnbounded<WorkflowProgressEvent>(
+            new UnboundedChannelOptions { SingleReader = true });
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        // The producer runs on its own async flow so the ambient sink never leaks to the caller.
+        var producer = Task.Run(async () =>
+        {
+            try
+            {
+                using (WorkflowProgressSink.Begin(channel.Writer))
+                {
+                    WorkflowProgressSink.Publish(
+                        new WorkflowStartedProgress(DateTimeOffset.UtcNow, workflow.Name, workflow.Steps.Count));
+
+                    var result = await ExecuteCoreAsync(workflow, context, cancellation.Token).ConfigureAwait(false);
+
+                    WorkflowProgressSink.Publish(
+                        new WorkflowCompletedProgress(DateTimeOffset.UtcNow, workflow.Name, result));
+                }
+
+                channel.Writer.TryComplete();
+            }
+            catch (Exception exception)
+            {
+                channel.Writer.TryComplete(exception);
+            }
+        }, CancellationToken.None);
+
+        try
+        {
+            await foreach (var progress in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+                yield return progress;
+        }
+        finally
+        {
+            // Consumer stopped early or faulted: cancel the run and wait for it to unwind.
+            cancellation.Cancel();
+            await producer.ConfigureAwait(false);
+        }
+    }
+
+    private async Task<WorkflowExecutionResult> ExecuteCoreAsync(
+        Workflow workflow,
+        PipelineContext context,
+        CancellationToken cancellationToken)
     {
 
         ArgumentNullException.ThrowIfNull(workflow);

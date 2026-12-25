@@ -16,6 +16,15 @@ internal static class StepExecutionTiming
         bool recordOutput = true)
     {
         var started = Stopwatch.GetTimestamp();
+        var stepKind = step.GetType().Name;
+        var parent = WorkflowProgressSink.CurrentParent;
+
+        if (WorkflowProgressSink.IsActive)
+        {
+            WorkflowProgressSink.Publish(new StepStartedProgress(DateTimeOffset.UtcNow, step.Name, stepKind, parent));
+            WorkflowProgressSink.EnterStep(step.Name);
+        }
+
         var result = await executor.ExecuteAsync(step, context, cancellationToken);
 
         var timed = new StepExecutionResult
@@ -34,6 +43,9 @@ internal static class StepExecutionTiming
         // executor records their outputs itself after all branches have finished.
         if (recordOutput)
             StepOutputRecorder.Record(context, timed);
+
+        if (WorkflowProgressSink.IsActive)
+            WorkflowProgressSink.Publish(new StepCompletedProgress(DateTimeOffset.UtcNow, step.Name, stepKind, parent, timed));
 
         return timed;
     }
