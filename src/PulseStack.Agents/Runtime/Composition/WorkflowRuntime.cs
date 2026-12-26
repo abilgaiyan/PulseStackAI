@@ -34,11 +34,19 @@ internal sealed class WorkflowRuntime
         CancellationToken cancellationToken = default)
         => ExecuteCoreAsync(workflow, context, cancellationToken);
 
+    public IAsyncEnumerable<WorkflowProgressEvent> ExecuteStreamAsync(
+        Workflow workflow,
+        PipelineContext context,
+        CancellationToken cancellationToken = default)
+        => ExecuteStreamAsync(workflow, context, new WorkflowStreamOptions(), cancellationToken);
+
     public async IAsyncEnumerable<WorkflowProgressEvent> ExecuteStreamAsync(
         Workflow workflow,
         PipelineContext context,
+        WorkflowStreamOptions options,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(workflow);
         ArgumentNullException.ThrowIfNull(context);
 
@@ -56,7 +64,7 @@ internal sealed class WorkflowRuntime
         {
             try
             {
-                using (WorkflowProgressSink.Begin(channel.Writer))
+                using (WorkflowProgressSink.Begin(channel.Writer, options))
                 {
                     await WorkflowProgressSink.PublishAsync(
                             new WorkflowStartedProgress(DateTimeOffset.UtcNow, workflow.Name, workflow.Steps.Count),

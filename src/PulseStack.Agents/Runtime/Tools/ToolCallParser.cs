@@ -44,7 +44,7 @@ internal static class ToolCallParser
         return results;
     }
 
-    private static int FindObjectEnd(string text, int start)
+    internal static int FindObjectEnd(string text, int start)
     {
         var depth = 0;
         var inString = false;
