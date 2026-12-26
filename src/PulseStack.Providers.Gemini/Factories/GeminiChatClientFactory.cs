@@ -2,6 +2,7 @@ using Google.GenAI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using PulseStack.Abstractions.Chat;
+using PulseStack.Core.Chat;
 using PulseStack.Providers.Gemini.Options;
 
 namespace PulseStack.Providers.Gemini.Factories;
@@ -31,7 +32,8 @@ public sealed class GeminiChatClientFactory : IChatClientFactory
             apiKey: _options.ApiKey)
             .AsIChatClient(model);
 
-        var builder = rawClient.AsBuilder();
+        // The Gemini API reports running-total usage on every streamed chunk; keep only the last.
+        var builder = rawClient.AsBuilder().Use(inner => new CumulativeStreamingUsageChatClient(inner));
 
         if (_options.UseOpenTelemetry)
         {
