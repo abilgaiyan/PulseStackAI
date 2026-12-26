@@ -71,17 +71,3 @@ public sealed class CumulativeStreamingUsageChatClient : DelegatingChatClient
         }
     }
 }
-
-public static class CumulativeStreamingUsageChatClientBuilderExtensions
-{
-    /// <summary>
-    /// Reports only the last usage seen while streaming. Use for providers that send running
-    /// totals on every chunk; see <see cref="CumulativeStreamingUsageChatClient"/>.
-    /// </summary>
-    public static ChatClientBuilder UseCumulativeStreamingUsage(this ChatClientBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-
-        return builder.Use(inner => new CumulativeStreamingUsageChatClient(inner));
-    }
-}

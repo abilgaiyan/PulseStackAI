@@ -33,7 +33,7 @@ public sealed class GeminiChatClientFactory : IChatClientFactory
             .AsIChatClient(model);
 
         // The Gemini API reports running-total usage on every streamed chunk; keep only the last.
-        var builder = rawClient.AsBuilder().UseCumulativeStreamingUsage();
+        var builder = rawClient.AsBuilder().Use(inner => new CumulativeStreamingUsageChatClient(inner));
 
         if (_options.UseOpenTelemetry)
         {
