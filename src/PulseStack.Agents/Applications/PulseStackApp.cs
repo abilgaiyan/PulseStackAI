@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using PulseStack.Abstractions.Assets;
 using PulseStack.Abstractions.Persistence.AIAssets.Catalog;
@@ -5,6 +6,7 @@ using PulseStack.Abstractions.Persistence.AIAssets.Mapping;
 using PulseStack.Abstractions.Persistence.AIAssets.Storage;
 using PulseStack.Abstractions.Runtime.Application;
 using PulseStack.Abstractions.Runtime.Invocation.Application;
+using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Abstractions.Workflows;
 using PulseStack.Agents.Builders;
@@ -23,6 +25,21 @@ public interface IPulseStackApp
 
     /// <summary>Runs the application once with the given input.</summary>
     Task<PulseStackAppResult> RunAsync(string input, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs the application once and reports progress as it happens: a started event, a started
+    /// and completed event per step (nested steps name their parent), and a final
+    /// <see cref="WorkflowCompletedProgress"/> whose <c>Result</c> carries the output, usage and cost.
+    /// </summary>
+    /// <remarks>
+    /// A step that fails is reported through events (<c>StepCompletedProgress</c> with
+    /// <c>Result.Success == false</c> and the final result's <c>Success == false</c>), not an exception.
+    /// An exception is thrown only when the application cannot be prepared (an
+    /// <see cref="InvalidOperationException"/> that names the application), when another run of it is
+    /// already active, or on cancellation. Stopping enumeration early cancels the run. A consumer that
+    /// reads slowly slows the run down.
+    /// </remarks>
+    IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(string input, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The outcome of one <see cref="IPulseStackApp.RunAsync"/> call.</summary>
@@ -98,6 +115,42 @@ internal sealed class PulseStackApp : IPulseStackApp
                 $"The application '{_definition.Name}' could not be prepared: {realization.Result}", outcome),
             _ => Failed($"Unexpected application outcome '{outcome.GetType().Name}'.", outcome)
         };
+    }
+
+    public async IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(
+        string input,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        await InitializeAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var scope = _scopes.CreateAsyncScope();
+        var operation = scope.ServiceProvider.GetRequiredService<IApplicationOperation>() as IStreamingApplicationOperation
+            ?? throw new NotSupportedException("The configured application operation does not support streaming.");
+
+        await using var enumerator = operation
+            .StreamAsync(_projectKey!.Value, new ApplicationInvocationRequest(input), cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+
+        while (true)
+        {
+            bool hasNext;
+            try
+            {
+                hasNext = await enumerator.MoveNextAsync().ConfigureAwait(false);
+            }
+            catch (ApplicationOperationException exception)
+            {
+                throw new InvalidOperationException(
+                    $"The application '{_definition.Name}' could not be run: {exception.Message}", exception);
+            }
+
+            if (!hasNext)
+                yield break;
+
+            yield return enumerator.Current;
+        }
     }
 
     private static PulseStackAppResult Failed(string error, ApplicationOperationResult operation)
