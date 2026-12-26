@@ -36,3 +36,37 @@ public sealed record WorkflowCompletedProgress(
     DateTimeOffset Timestamp,
     string WorkflowName,
     WorkflowExecutionResult Result) : WorkflowProgressEvent(Timestamp);
+
+/// <summary>
+/// A piece of model text for one agent step. Only emitted when
+/// <see cref="WorkflowStreamOptions.IncludeTextDeltas"/> is set.
+/// </summary>
+/// <param name="StepName">The agent step producing the text.</param>
+/// <param name="ParentStepName">The enclosing composite step, or null.</param>
+/// <param name="Attempt">Zero-based attempt number; increases after <see cref="AttemptDiscardedProgress"/>.</param>
+/// <param name="TurnIndex">Zero-based index of the model call within the attempt (tool use adds turns).</param>
+/// <param name="Text">The text. Tool-call JSON is never included.</param>
+public sealed record TextDeltaProgress(
+    DateTimeOffset Timestamp,
+    string StepName,
+    string? ParentStepName,
+    int Attempt,
+    int TurnIndex,
+    string Text) : WorkflowProgressEvent(Timestamp);
+
+/// <summary>One model call finished. A positive <paramref name="ToolCallCount"/> marks an intermediate turn.</summary>
+public sealed record ModelTurnCompletedProgress(
+    DateTimeOffset Timestamp,
+    string StepName,
+    string? ParentStepName,
+    int Attempt,
+    int TurnIndex,
+    int ToolCallCount) : WorkflowProgressEvent(Timestamp);
+
+/// <summary>An attempt failed and will be retried; consumers should drop its text.</summary>
+public sealed record AttemptDiscardedProgress(
+    DateTimeOffset Timestamp,
+    string StepName,
+    string? ParentStepName,
+    int Attempt,
+    string Reason) : WorkflowProgressEvent(Timestamp);

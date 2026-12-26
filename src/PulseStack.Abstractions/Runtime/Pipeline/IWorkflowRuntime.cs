@@ -30,4 +30,15 @@ public interface IWorkflowRuntime
         var result = await ExecuteAsync(workflow, context, cancellationToken).ConfigureAwait(false);
         yield return new WorkflowCompletedProgress(DateTimeOffset.UtcNow, workflow.Name, result);
     }
+
+    /// <summary>
+    /// Like <see cref="ExecuteStreamAsync(Workflow, PipelineContext, CancellationToken)"/>, with
+    /// <paramref name="options"/>. The default implementation ignores the options.
+    /// </summary>
+    IAsyncEnumerable<WorkflowProgressEvent> ExecuteStreamAsync(
+        Workflow workflow,
+        PipelineContext context,
+        WorkflowStreamOptions options,
+        CancellationToken cancellationToken = default)
+        => ExecuteStreamAsync(workflow, context, cancellationToken);
 }

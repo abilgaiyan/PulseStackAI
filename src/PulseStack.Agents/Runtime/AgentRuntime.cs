@@ -1,4 +1,5 @@
 using System.Text;
+using PulseStack.Agents.Runtime.Composition;
 using PulseStack.Agents.Runtime.Costing;
 using Microsoft.Extensions.AI;
 using PulseStack.Abstractions.Agents;
@@ -401,7 +402,20 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
                 }
                 if (retryCount < policy.MaxRetries)
                 {
+                    if (WorkflowProgressSink.IsActive)
+                    {
+                        await WorkflowProgressSink.PublishAsync(
+                            new AttemptDiscardedProgress(
+                                DateTimeOffset.UtcNow,
+                                WorkflowProgressSink.CurrentStepName ?? agent.Name,
+                                WorkflowProgressSink.CurrentStepParent,
+                                retryCount,
+                                ex.Message),
+                            cancellationToken).ConfigureAwait(false);
+                    }
+
                     retryCount++;
+                    WorkflowProgressSink.SetAttempt(retryCount);
 
                     executionContext.EventDispatcher.Dispatch(
                         new AgentRetryEvent(
@@ -628,10 +642,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         {
             executionContext.CancellationToken.ThrowIfCancellationRequested();
 
-            var response = await client.GetResponseAsync(
-                executionContext.Messages,
-                options,
-                executionContext.CancellationToken);
+            var response = await GetModelResponseAsync(client, executionContext, options, i);
 
             var agentResponse = ToAgentResponse(response);
             usages.Add(agentResponse.Usage);
@@ -677,10 +688,7 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
         }
 
         executionContext.CancellationToken.ThrowIfCancellationRequested();
-        var fallback = await client.GetResponseAsync(
-            executionContext.Messages,
-            options,
-            executionContext.CancellationToken);
+        var fallback = await GetModelResponseAsync(client, executionContext, options, MaxToolIterations);
 
         var fallbackResponse = ToAgentResponse(fallback);
         usages.Add(fallbackResponse.Usage);
@@ -689,6 +697,73 @@ public sealed class AgentRuntime : IAgentRuntime, IAgentExecutionRuntime
 
         PersistAssistantMessage(fallback.Text ?? string.Empty);
         return WithCumulativeUsage(fallbackResponse, usages, costs);
+    }
+
+    /// <summary>
+    /// One model call. Plain runs (and streaming runs that did not ask for text) use the
+    /// non-streaming call exactly as before; otherwise the reply is streamed, text outside tool
+    /// calls is published as deltas, and the updates are assembled into the same ChatResponse so
+    /// usage, cost and tool handling see no difference.
+    /// </summary>
+    private static async Task<ChatResponse> GetModelResponseAsync(
+        IChatClient client,
+        AgentExecutionContext executionContext,
+        ChatOptions options,
+        int turnIndex)
+    {
+        var cancellationToken = executionContext.CancellationToken;
+
+        if (!WorkflowProgressSink.TextDeltasRequested)
+        {
+            return await client.GetResponseAsync(
+                executionContext.Messages,
+                options,
+                cancellationToken);
+        }
+
+        var stepName = WorkflowProgressSink.CurrentStepName!;
+        var parentName = WorkflowProgressSink.CurrentStepParent;
+        var attempt = WorkflowProgressSink.Attempt;
+        var filter = new ToolCallTextFilter();
+        var updates = new List<ChatResponseUpdate>();
+
+        await foreach (var update in client
+            .GetStreamingResponseAsync(executionContext.Messages, options, cancellationToken)
+            .WithCancellation(cancellationToken)
+            .ConfigureAwait(false))
+        {
+            updates.Add(update);
+
+            var released = filter.Append(update.Text);
+            if (released.Length > 0)
+            {
+                await WorkflowProgressSink.PublishAsync(
+                    new TextDeltaProgress(DateTimeOffset.UtcNow, stepName, parentName, attempt, turnIndex, released),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var tail = filter.Complete();
+        if (tail.Length > 0)
+        {
+            await WorkflowProgressSink.PublishAsync(
+                new TextDeltaProgress(DateTimeOffset.UtcNow, stepName, parentName, attempt, turnIndex, tail),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        var response = updates.ToChatResponse();
+
+        await WorkflowProgressSink.PublishAsync(
+            new ModelTurnCompletedProgress(
+                DateTimeOffset.UtcNow,
+                stepName,
+                parentName,
+                attempt,
+                turnIndex,
+                ToolCallParser.Extract(response.Text).Count),
+            cancellationToken).ConfigureAwait(false);
+
+        return response;
     }
 
     private static AgentResponse WithCumulativeUsage(AgentResponse response, List<AIUsage?> usages, List<AICost?> costs)
