@@ -59,8 +59,11 @@ internal sealed class ApplicationOperation : IApplicationOperation, IStreamingAp
     public async IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(
         AssetDefinitionKey projectKey,
         ApplicationInvocationRequest request,
+        WorkflowStreamOptions options,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(options);
+
         var preparationResult = await _preparer
             .PrepareAsync(projectKey, cancellationToken)
             .ConfigureAwait(false);
@@ -85,7 +88,7 @@ internal sealed class ApplicationOperation : IApplicationOperation, IStreamingAp
                 }
 
                 await foreach (var progress in streamingInvoker
-                    .InvokeStreamAsync(success.Application, request, cancellationToken)
+                    .InvokeStreamAsync(success.Application, request, options, cancellationToken)
                     .WithCancellation(cancellationToken)
                     .ConfigureAwait(false))
                 {

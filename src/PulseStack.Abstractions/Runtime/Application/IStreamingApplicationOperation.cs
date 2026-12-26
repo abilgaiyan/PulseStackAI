@@ -17,5 +17,6 @@ public interface IStreamingApplicationOperation
     IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(
         AssetDefinitionKey projectKey,
         ApplicationInvocationRequest request,
+        WorkflowStreamOptions options,
         CancellationToken cancellationToken = default);
 }

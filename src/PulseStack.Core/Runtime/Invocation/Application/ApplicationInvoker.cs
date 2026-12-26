@@ -110,10 +110,12 @@ internal sealed class ApplicationInvoker : IApplicationInvoker, IStreamingApplic
     public async IAsyncEnumerable<WorkflowProgressEvent> InvokeStreamAsync(
         RealizedApplication application,
         ApplicationInvocationRequest request,
+        WorkflowStreamOptions options,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(application);
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(options);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -130,7 +132,7 @@ internal sealed class ApplicationInvoker : IApplicationInvoker, IStreamingApplic
         {
             var context = ApplicationInvocationContextProjector.Project(request);
             await using var enumerator = _workflowRuntime
-                .ExecuteStreamAsync(application.Workflow, context, cancellationToken)
+                .ExecuteStreamAsync(application.Workflow, context, options, cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
 
             while (true)
