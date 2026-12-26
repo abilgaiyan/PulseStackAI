@@ -19,16 +19,27 @@ internal static class StepExecutionTiming
         var stepKind = step.GetType().Name;
         var parent = WorkflowProgressSink.CurrentParent;
 
+        IDisposable? stepScope = null;
+
         if (WorkflowProgressSink.IsActive)
         {
             await WorkflowProgressSink.PublishAsync(
                     new StepStartedProgress(DateTimeOffset.UtcNow, step.Name, stepKind, parent),
                     cancellationToken)
                 .ConfigureAwait(false);
-            WorkflowProgressSink.EnterStep(step.Name);
+            stepScope = WorkflowProgressSink.EnterStep(step.Name);
         }
 
-        var result = await executor.ExecuteAsync(step, context, cancellationToken);
+        StepExecutionResult result;
+        try
+        {
+            result = await executor.ExecuteAsync(step, context, cancellationToken);
+        }
+        finally
+        {
+            // The step's frame is scoped to its execution, whether it succeeds or throws.
+            stepScope?.Dispose();
+        }
 
         var timed = new StepExecutionResult
         {

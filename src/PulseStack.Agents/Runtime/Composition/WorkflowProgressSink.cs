@@ -42,11 +42,27 @@ internal static class WorkflowProgressSink
         CancellationToken cancellationToken)
         => Current.Value?.WriteAsync(progress, cancellationToken) ?? ValueTask.CompletedTask;
 
-    /// <summary>Marks <paramref name="stepName"/> as the running step for this async flow.</summary>
-    public static void EnterStep(string stepName)
+    /// <summary>
+    /// Marks <paramref name="stepName"/> as the running step for this async flow until the
+    /// returned scope is disposed, which restores the previous step and attempt number.
+    /// </summary>
+    public static IDisposable EnterStep(string stepName)
     {
-        Frame.Value = new StepFrame(stepName, Frame.Value?.Name);
+        var scope = new StepScope(Frame.Value, AttemptNumber.Value);
+        Frame.Value = new StepFrame(stepName, scope.PreviousFrame?.Name);
         AttemptNumber.Value = 0;
+        return scope;
+    }
+
+    private sealed class StepScope(StepFrame? previousFrame, int previousAttempt) : IDisposable
+    {
+        public StepFrame? PreviousFrame { get; } = previousFrame;
+
+        public void Dispose()
+        {
+            Frame.Value = previousFrame;
+            AttemptNumber.Value = previousAttempt;
+        }
     }
 
     public static void SetAttempt(int attempt) => AttemptNumber.Value = attempt;

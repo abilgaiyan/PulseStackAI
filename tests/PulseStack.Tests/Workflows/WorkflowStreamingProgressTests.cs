@@ -83,6 +83,47 @@ public sealed class WorkflowStreamingProgressTests
     }
 
     [Fact]
+    public async Task Sequential_top_level_steps_after_a_composite_step_have_no_parent()
+    {
+        var workflow = new Workflow("Flow")
+            .Add(new ParallelStep("Checks")
+                .Add(new FakeAgent("Policy", "p"))
+                .Add(new FakeAgent("Risk", "r")))
+            .Add(new FakeAgent("Summary", "s"))
+            .Add(new FakeAgent("Final", "f"));
+
+        var events = await CollectAsync(WorkflowTestRuntimeFactory.Create(), workflow);
+
+        var started = events.OfType<StepStartedProgress>().ToDictionary(e => e.StepName, e => e.ParentStepName);
+        started["Checks"].Should().BeNull();
+        started["Summary"].Should().BeNull();
+        started["Final"].Should().BeNull();
+        events.OfType<StepCompletedProgress>().Where(e => e.StepName is "Summary" or "Final")
+            .Should().OnlyContain(e => e.ParentStepName == null);
+    }
+
+    [Fact]
+    public async Task Sibling_nested_steps_all_name_the_same_enclosing_parent()
+    {
+        var workflow = new Workflow("Flow")
+            .Add(new ParallelStep("First")
+                .Add(new FakeAgent("A1", "a"))
+                .Add(new FakeAgent("A2", "b")))
+            .Add(new ParallelStep("Second")
+                .Add(new FakeAgent("B1", "c"))
+                .Add(new FakeAgent("B2", "d")));
+
+        var events = await CollectAsync(WorkflowTestRuntimeFactory.Create(), workflow);
+
+        var parents = events.OfType<StepStartedProgress>().ToDictionary(e => e.StepName, e => e.ParentStepName);
+        parents["A1"].Should().Be("First");
+        parents["A2"].Should().Be("First");
+        parents["B1"].Should().Be("Second");
+        parents["B2"].Should().Be("Second");
+        parents["Second"].Should().BeNull();
+    }
+
+    [Fact]
     public async Task Stream_result_matches_execute_result()
     {
         var runtime = WorkflowTestRuntimeFactory.Create();
