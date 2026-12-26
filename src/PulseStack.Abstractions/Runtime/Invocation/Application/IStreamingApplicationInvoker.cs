@@ -17,5 +17,6 @@ public interface IStreamingApplicationInvoker
     IAsyncEnumerable<WorkflowProgressEvent> InvokeStreamAsync(
         RealizedApplication application,
         ApplicationInvocationRequest request,
+        WorkflowStreamOptions options,
         CancellationToken cancellationToken = default);
 }

@@ -40,6 +40,16 @@ public interface IPulseStackApp
     /// reads slowly slows the run down.
     /// </remarks>
     IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(string input, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Like <see cref="StreamAsync(string, CancellationToken)"/>, with <paramref name="options"/>. Set
+    /// <see cref="WorkflowStreamOptions.IncludeTextDeltas"/> to also receive the model's text as it is
+    /// generated (<see cref="TextDeltaProgress"/>); agents then call providers in streaming mode.
+    /// </summary>
+    IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(
+        string input,
+        WorkflowStreamOptions options,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>The outcome of one <see cref="IPulseStackApp.RunAsync"/> call.</summary>
@@ -117,11 +127,18 @@ internal sealed class PulseStackApp : IPulseStackApp
         };
     }
 
+    public IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(
+        string input,
+        CancellationToken cancellationToken = default)
+        => StreamAsync(input, new WorkflowStreamOptions(), cancellationToken);
+
     public async IAsyncEnumerable<WorkflowProgressEvent> StreamAsync(
         string input,
+        WorkflowStreamOptions options,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(options);
 
         await InitializeAsync(cancellationToken).ConfigureAwait(false);
 
@@ -130,7 +147,7 @@ internal sealed class PulseStackApp : IPulseStackApp
             ?? throw new NotSupportedException("The configured application operation does not support streaming.");
 
         await using var enumerator = operation
-            .StreamAsync(_projectKey!.Value, new ApplicationInvocationRequest(input), cancellationToken)
+            .StreamAsync(_projectKey!.Value, new ApplicationInvocationRequest(input), options, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
 
         while (true)

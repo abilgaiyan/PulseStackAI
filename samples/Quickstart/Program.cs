@@ -67,5 +67,29 @@ Console.WriteLine(appResult.Success
     ? $"Application result: {appResult.Output}"
     : $"Application failed: {appResult.Error}");
 
+// 6. Stream the same application. StreamTextAsync yields the model's text as it is generated;
+//    StreamAsync(input, new WorkflowStreamOptions { IncludeTextDeltas = true }) also reports each
+//    step starting and finishing. The scripted model here answers in one piece, a real provider
+//    sends many small chunks.
+await using var streamProvider = new ServiceCollection()
+    .UseScriptedModel("offline", () => new ScriptedChatClient([
+        "Invoice INV-1001 is approved and ready for payment."
+    ]))
+    .AddPulseStackApp("Invoice Stream", app => app
+        .Agent("Reviewer", agent => agent
+            .Model("Scripted", "offline")
+            .Instructions("Summarize the status of the invoice in one sentence."))
+        .Run("Reviewer"))
+    .BuildServiceProvider();
+
+Console.Write("Streamed: ");
+await foreach (var text in streamProvider.GetRequiredService<IPulseStackApp>()
+    .StreamTextAsync("Check the status of invoice INV-1001."))
+{
+    Console.Write(text);
+}
+
+Console.WriteLine();
+
 internal sealed record InvoiceRequest(string InvoiceId);
 internal sealed record InvoiceSummary(string InvoiceId, string Vendor, decimal Amount, string Currency, string Status);
