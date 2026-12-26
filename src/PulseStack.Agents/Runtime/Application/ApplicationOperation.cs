@@ -10,7 +10,7 @@ namespace PulseStack.Agents.Runtime.Application;
 /// Coordinates one persisted Project application operation through the configured
 /// preparation and invocation authorities.
 /// </summary>
-internal sealed class ApplicationOperation : IApplicationOperation
+internal sealed class ApplicationOperation : IApplicationOperation, IStreamingApplicationOperation
 {
     private readonly IApplicationPreparer _preparer;
     private readonly IApplicationInvoker _invoker;
@@ -78,7 +78,13 @@ internal sealed class ApplicationOperation : IApplicationOperation
                     new ApplicationOperationResult.RealizationOutcome(realizationOutcome.Result));
 
             case ApplicationPreparationResult.Success success:
-                await foreach (var progress in _invoker
+                if (_invoker is not IStreamingApplicationInvoker streamingInvoker)
+                {
+                    throw new NotSupportedException(
+                        $"The configured application invoker '{_invoker.GetType().Name}' does not support streaming.");
+                }
+
+                await foreach (var progress in streamingInvoker
                     .InvokeStreamAsync(success.Application, request, cancellationToken)
                     .WithCancellation(cancellationToken)
                     .ConfigureAwait(false))

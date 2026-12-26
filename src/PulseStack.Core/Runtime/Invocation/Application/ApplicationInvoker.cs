@@ -9,7 +9,7 @@ namespace PulseStack.Core.Runtime.Invocation.Application;
 /// <summary>
 /// Coordinates portable invocation of a realized application through the existing workflow runtime.
 /// </summary>
-internal sealed class ApplicationInvoker : IApplicationInvoker
+internal sealed class ApplicationInvoker : IApplicationInvoker, IStreamingApplicationInvoker
 {
     private const string ExpectedReleaseTransition = "Active -> Idle";
 

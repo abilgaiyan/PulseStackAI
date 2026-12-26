@@ -126,7 +126,8 @@ internal sealed class PulseStackApp : IPulseStackApp
         await InitializeAsync(cancellationToken).ConfigureAwait(false);
 
         await using var scope = _scopes.CreateAsyncScope();
-        var operation = scope.ServiceProvider.GetRequiredService<IApplicationOperation>();
+        var operation = scope.ServiceProvider.GetRequiredService<IApplicationOperation>() as IStreamingApplicationOperation
+            ?? throw new NotSupportedException("The configured application operation does not support streaming.");
 
         await using var enumerator = operation
             .StreamAsync(_projectKey!.Value, new ApplicationInvocationRequest(input), cancellationToken)
