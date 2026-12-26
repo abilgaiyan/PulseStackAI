@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using PulseStack.Abstractions.Runtime.Invocation.Application;
 using PulseStack.Abstractions.Runtime.Pipeline;
@@ -8,7 +9,7 @@ namespace PulseStack.Core.Runtime.Invocation.Application;
 /// <summary>
 /// Coordinates portable invocation of a realized application through the existing workflow runtime.
 /// </summary>
-internal sealed class ApplicationInvoker : IApplicationInvoker
+internal sealed class ApplicationInvoker : IApplicationInvoker, IStreamingApplicationInvoker
 {
     private const string ExpectedReleaseTransition = "Active -> Idle";
 
@@ -104,6 +105,80 @@ internal sealed class ApplicationInvoker : IApplicationInvoker
         }
 
         return result!;
+    }
+
+    public async IAsyncEnumerable<WorkflowProgressEvent> InvokeStreamAsync(
+        RealizedApplication application,
+        ApplicationInvocationRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        ArgumentNullException.ThrowIfNull(request);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!_coordinationAuthority.TryAcquire(application, out var ownership))
+        {
+            throw new InvalidOperationException(
+                "The realized application already has an active invocation.");
+        }
+
+        Exception? primaryFailure = null;
+        var finished = false;
+
+        try
+        {
+            var context = ApplicationInvocationContextProjector.Project(request);
+            await using var enumerator = _workflowRuntime
+                .ExecuteStreamAsync(application.Workflow, context, cancellationToken)
+                .GetAsyncEnumerator(cancellationToken);
+
+            while (true)
+            {
+                bool hasNext;
+                try
+                {
+                    hasNext = await enumerator.MoveNextAsync().ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    primaryFailure = exception;
+                    break;
+                }
+
+                if (!hasNext)
+                {
+                    break;
+                }
+
+                yield return enumerator.Current;
+            }
+
+            finished = true;
+        }
+        finally
+        {
+            var release = ownership!.Release();
+
+            if (!release.Released)
+            {
+                var releaseInvariantFailure = CreateReleaseInvariantFailure(release.ObservedState);
+
+                // Throw only when the stream otherwise completed cleanly; after a failure or an
+                // early stop the primary outcome wins, as in InvokeAsync.
+                if (finished && primaryFailure is null)
+                {
+                    ExceptionDispatchInfo.Capture(releaseInvariantFailure).Throw();
+                }
+
+                ReportSecondaryReleaseInvariant(application, release.ObservedState, releaseInvariantFailure);
+            }
+        }
+
+        if (primaryFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(primaryFailure).Throw();
+        }
     }
 
     private static InvalidOperationException CreateReleaseInvariantFailure(int observedState) =>
