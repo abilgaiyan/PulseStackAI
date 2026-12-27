@@ -212,6 +212,13 @@ public sealed class WorkflowComposer : IWorkflowComposer
                 step.Items,
                 context);
 
+            if (step.FanOutText && value is string text)
+            {
+                return text
+                    .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Cast<object>();
+            }
+
             if (value is string || value is not IEnumerable enumerable)
             {
                 throw new InvalidOperationException(
@@ -225,7 +232,8 @@ public sealed class WorkflowComposer : IWorkflowComposer
             step.Id,
             step.Name,
             ResolveItems,
-            child);
+            child,
+            step.FanOutText);
     }
 
     private async Task<SwitchStep> ComposeSwitchStepAsync(

@@ -150,3 +150,53 @@ public sealed class PulseStackAppRetryTests
             new ServiceCollection().AddPulseStackApp("X", app => app.Retry("A", 0)));
     }
 }
+
+public sealed class PulseStackAppForEachTests
+{
+    [Fact]
+    public async Task ForEach_runs_the_agent_once_per_line_and_joins_the_outputs()
+    {
+        var clients = new List<ScriptedChatClient>();
+        var services = new ServiceCollection();
+        services.UseScriptedModel("offline", () =>
+        {
+            var client = new ScriptedChatClient(["alpha", "beta", "gamma"]);
+            clients.Add(client);
+            return client;
+        });
+        services.AddPulseStackApp("Fan Out", app => app
+            .Agent("Summarizer", a => a.Model("Scripted", "offline").Instructions("Summarize."))
+            .ForEach("Summarizer"));
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+
+        var result = await provider.GetRequiredService<IPulseStackApp>().RunAsync("first doc\n\nsecond doc\r\nthird doc");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(string.Join(Environment.NewLine, "alpha", "beta", "gamma"), result.Output);
+        var prompts = clients.SelectMany(c => c.Requests).Select(r => string.Join("\n", r.Messages)).ToArray();
+        Assert.Equal(3, prompts.Length);
+        Assert.Contains("first doc", prompts[0]);
+        Assert.Contains("second doc", prompts[1]);
+        Assert.Contains("third doc", prompts[2]);
+    }
+
+    [Fact]
+    public async Task ForEach_after_a_step_splits_that_steps_output()
+    {
+        var services = new ServiceCollection();
+        services.UseScriptedModel("offline", () => new ScriptedChatClient(["one\ntwo", "ONE", "TWO"]));
+        services.AddPulseStackApp("Planned", app => app
+            .Agent("Planner", a => a.Model("Scripted", "offline").Instructions("Plan."))
+            .Agent("Worker", a => a.Model("Scripted", "offline").Instructions("Work."))
+            .Run("Planner")
+            .ForEach("Worker"));
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+
+        var result = await provider.GetRequiredService<IPulseStackApp>().RunAsync("go");
+
+        Assert.True(result.Success, result.Error);
+        // The Worker's own scripted client replays from its first reply, so the two runs return
+        // "one\ntwo" and then "ONE"; getting two outputs proves the Worker ran once per planned line.
+        Assert.Equal("one\ntwo" + Environment.NewLine + "ONE", result.Output);
+    }
+}

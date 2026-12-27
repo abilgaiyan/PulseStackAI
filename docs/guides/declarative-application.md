@@ -529,5 +529,6 @@ Console.WriteLine(result.Success ? result.Output : result.Error);
 - **Streaming**: `IPulseStackApp.StreamAsync(input)` reports step progress as it happens; with `new WorkflowStreamOptions { IncludeTextDeltas = true }` it also streams the model's text, and `StreamTextAsync(input)` yields just that text.
 - - **Conditions.** `.If(PulseStackCondition.OutputContains("urgent").IgnoreCase(), "Escalate", "Archive")` runs one agent or the other depending on the previous output; `OutputEquals`, `OutputStartsWith`, `OutputIsEmpty`, `.Not()` and `.OnStep("ParallelName")` are also available. Without an else agent the previous output passes through when the condition is false.
 - **Retries.** `.Retry("Writer", maxAttempts: 3)` runs the agent again if it fails, up to three attempts in total.
+- **Loops.** `.ForEach("Summarizer")` splits the previous output into lines, runs the agent once per line with that line as its input, and joins the outputs one per line.
 
-For multiple applications or loops, use the explicit authoring described in this guide.
+For multiple applications, use the explicit authoring described in this guide.

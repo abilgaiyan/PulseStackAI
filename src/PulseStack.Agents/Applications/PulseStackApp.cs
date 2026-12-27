@@ -10,6 +10,7 @@ using PulseStack.Abstractions.Runtime.Invocation.Application;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Abstractions.Workflows;
+using PulseStack.Abstractions.Workflows.Values;
 using PulseStack.Agents.Builders;
 using PulseStack.Core.Assets;
 
@@ -316,6 +317,17 @@ internal sealed class PulseStackApp : IPulseStackApp
                     step.Condition.ToDefinition(),
                     runs[0],
                     runs.Length > 1 ? runs[1] : null));
+                continue;
+            }
+
+            if (step.ForEachLine)
+            {
+                steps.Add(DurableWorkflowStep.Loop(
+                    new WorkflowStepId(PulseStackIds.Create(app, "step", index.ToString())),
+                    new CurrentOutputValueDefinition(),
+                    runs[0],
+                    $"ForEach {index + 1}",
+                    fanOutText: true));
                 continue;
             }
 

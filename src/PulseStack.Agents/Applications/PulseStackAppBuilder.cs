@@ -62,6 +62,19 @@ public sealed class PulseStackAppBuilder
     }
 
     /// <summary>
+    /// Adds a step that splits the previous output into lines and runs <paramref name="agent"/> once per
+    /// line, with that line as its input. The outputs are joined, one per line, and passed on. When the
+    /// previous output has no lines the step does nothing.
+    /// </summary>
+    public PulseStackAppBuilder ForEach(string agent)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agent);
+
+        _steps.Add(new PulseStackStepSpec(null, [agent], null, 1, true));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a step that runs several agents at the same time. Their outputs are joined,
     /// one per line, and passed to the next step.
     /// </summary>
@@ -288,7 +301,8 @@ internal sealed record PulseStackStepSpec(
     string? Name,
     IReadOnlyList<string> Agents,
     PulseStackCondition? Condition = null,
-    int MaxAttempts = 1);
+    int MaxAttempts = 1,
+    bool ForEachLine = false);
 
 internal sealed record PulseStackAppDefinition(
     string Name,

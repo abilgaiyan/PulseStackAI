@@ -90,7 +90,8 @@ public static class DurableWorkflowStep
         WorkflowStepId id,
         WorkflowValueDefinition items,
         IdentityCompleteWorkflowStep step,
-        string name = "ForEach")
+        string name = "ForEach",
+        bool fanOutText = false)
     {
         EnsureValidId(id);
         ArgumentNullException.ThrowIfNull(items);
@@ -102,7 +103,8 @@ public static class DurableWorkflowStep
             Id = id,
             Name = name,
             Items = items,
-            Step = step.Definition
+            Step = step.Definition,
+            FanOutText = fanOutText
         });
     }
 

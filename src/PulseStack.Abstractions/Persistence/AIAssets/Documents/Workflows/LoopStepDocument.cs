@@ -6,12 +6,14 @@ public sealed record LoopStepDocument : WorkflowStepDocument
         string stepId,
         string name,
         WorkflowValueDocument items,
-        WorkflowStepDocument step)
+        WorkflowStepDocument step,
+        bool fanOutText = false)
         : base(WorkflowStepDocumentKind.Loop, stepId)
     {
         Name = name;
         Items = items;
         Step = step;
+        FanOutText = fanOutText;
     }
 
     public string Name { get; }
@@ -19,4 +21,6 @@ public sealed record LoopStepDocument : WorkflowStepDocument
     public WorkflowValueDocument Items { get; }
 
     public WorkflowStepDocument Step { get; }
+
+    public bool FanOutText { get; }
 }
