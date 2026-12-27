@@ -200,3 +200,53 @@ public sealed class PulseStackAppForEachTests
         Assert.Equal("one\ntwo" + Environment.NewLine + "ONE", result.Output);
     }
 }
+
+public sealed class PulseStackAppNamedModelTests
+{
+    [Fact]
+    public async Task Agents_can_use_a_model_declared_once_on_the_application()
+    {
+        var services = new ServiceCollection();
+        services.UseScriptedModel("offline", () => new ScriptedChatClient(["hello"]));
+        services.AddPulseStackApp("Named", app => app
+            .Model("default", "Scripted", "offline")
+            .Agent("A", a => a.Model("default").Instructions("Say hello."))
+            .Agent("B", a => a.Model("default").Instructions("Say hello."))
+            .Run("A")
+            .Run("B"));
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+
+        var result = await provider.GetRequiredService<IPulseStackApp>().RunAsync("go");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("hello", result.Output);
+    }
+
+    [Fact]
+    public void Unknown_model_name_is_rejected_with_the_declared_names()
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            services.AddPulseStackApp("Bad", app => app
+                .Model("fast", "Scripted", "offline")
+                .Agent("A", a => a.Model("slow").Instructions("x"))
+                .Run("A")));
+
+        Assert.Contains("slow", exception.Message);
+        Assert.Contains("fast", exception.Message);
+    }
+
+    [Fact]
+    public void Declaring_the_same_model_name_twice_is_rejected()
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            services.AddPulseStackApp("Bad", app => app
+                .Model("fast", "Scripted", "offline")
+                .Model("FAST", "Scripted", "other")));
+
+        Assert.Contains("fast", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+}

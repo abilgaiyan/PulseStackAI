@@ -13,6 +13,7 @@ public sealed class PulseStackAppBuilder
 {
     private readonly List<PulseStackAgentBuilder> _agents = [];
     private readonly List<PulseStackStepSpec> _steps = [];
+    private readonly Dictionary<string, (string Provider, string Model)> _models = new(StringComparer.OrdinalIgnoreCase);
 
     internal PulseStackAppBuilder(string name)
     {
@@ -26,6 +27,22 @@ public sealed class PulseStackAppBuilder
     internal Guid? ProjectId { get; private set; }
 
     internal string? PersistPath { get; private set; }
+
+    /// <summary>
+    /// Names a provider and model so agents can pick it with <c>Model("name")</c> instead of repeating
+    /// the provider and model id. Change it here to move every agent that uses it.
+    /// </summary>
+    public PulseStackAppBuilder Model(string name, string provider, string model)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+
+        if (!_models.TryAdd(name, (provider, model)))
+            throw new InvalidOperationException($"Application '{Name}' declares model '{name}' more than once.");
+
+        return this;
+    }
 
     /// <summary>Declares an agent. Its name is used to refer to it from steps.</summary>
     public PulseStackAppBuilder Agent(string name, Action<PulseStackAgentBuilder> configure)
@@ -135,7 +152,7 @@ public sealed class PulseStackAppBuilder
         if (_steps.Count == 0)
             throw new InvalidOperationException($"Application '{Name}' declares no steps. Add one with Run(...).");
 
-        var agents = _agents.Select(a => a.Build()).ToArray();
+        var agents = _agents.Select(a => a.Build(_models)).ToArray();
 
         var duplicate = agents
             .GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
@@ -199,6 +216,7 @@ public sealed class PulseStackAgentBuilder
 {
     private string? _provider;
     private string? _model;
+    private string? _modelName;
     private string? _instructions;
     private string? _goal;
     private string? _role;
@@ -217,6 +235,18 @@ public sealed class PulseStackAgentBuilder
 
         _provider = provider;
         _model = model;
+        _modelName = null;
+        return this;
+    }
+
+    /// <summary>Uses a model declared on the application with <c>app.Model(name, provider, model)</c>.</summary>
+    public PulseStackAgentBuilder Model(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        _modelName = name;
+        _provider = null;
+        _model = null;
         return this;
     }
 
@@ -275,10 +305,24 @@ public sealed class PulseStackAgentBuilder
         return this;
     }
 
-    internal PulseStackAgentSpec Build()
+    internal PulseStackAgentSpec Build(IReadOnlyDictionary<string, (string Provider, string Model)> namedModels)
     {
+        if (_modelName is not null)
+        {
+            if (!namedModels.TryGetValue(_modelName, out var named))
+            {
+                throw new InvalidOperationException(
+                    $"Agent '{Name}' uses model '{_modelName}', but no such model is declared. " +
+                    $"Declare it with Model(\"{_modelName}\", provider, model). " +
+                    $"Declared models: {(namedModels.Count == 0 ? "none" : string.Join(", ", namedModels.Keys))}.");
+            }
+
+            _provider = named.Provider;
+            _model = named.Model;
+        }
+
         if (string.IsNullOrWhiteSpace(_provider) || string.IsNullOrWhiteSpace(_model))
-            throw new InvalidOperationException($"Agent '{Name}' needs a model. Call Model(provider, model).");
+            throw new InvalidOperationException($"Agent '{Name}' needs a model. Call Model(provider, model) or Model(name).");
 
         if (string.IsNullOrWhiteSpace(_instructions))
             throw new InvalidOperationException($"Agent '{Name}' needs instructions. Call Instructions(...).");

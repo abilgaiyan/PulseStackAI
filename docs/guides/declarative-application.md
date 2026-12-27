@@ -530,5 +530,6 @@ Console.WriteLine(result.Success ? result.Output : result.Error);
 - - **Conditions.** `.If(PulseStackCondition.OutputContains("urgent").IgnoreCase(), "Escalate", "Archive")` runs one agent or the other depending on the previous output; `OutputEquals`, `OutputStartsWith`, `OutputIsEmpty`, `.Not()` and `.OnStep("ParallelName")` are also available. Without an else agent the previous output passes through when the condition is false.
 - **Retries.** `.Retry("Writer", maxAttempts: 3)` runs the agent again if it fails, up to three attempts in total.
 - **Loops.** `.ForEach("Summarizer")` splits the previous output into lines, runs the agent once per line with that line as its input, and joins the outputs one per line.
+- **Named models.** `app.Model("fast", "OpenAI", "gpt-4o-mini")` declares a model once; agents pick it with `agent.Model("fast")`, so switching provider is a one-line change. `agent.Model(provider, model)` still works.
 
 For multiple applications, use the explicit authoring described in this guide.
