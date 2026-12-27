@@ -39,7 +39,7 @@ public sealed class PulseStackAppToolsTests
     public async Task Agent_calls_a_declared_tool_class_and_answers_from_its_result()
     {
         var services = new ServiceCollection();
-        services.UseScriptedModel("offline", () => new ScriptedChatClient(ToolCall, "INV-1001 is paid."));
+        services.UseScriptedModel("offline", () => new ScriptedChatClient([ToolCall, "INV-1001 is paid."]));
         services.AddPulseStackApp("Tools App", app => app
             .Agent("Support", agent => Scripted(agent.Tools<InvoiceTools>()))
             .Run("Support"));
@@ -56,7 +56,7 @@ public sealed class PulseStackAppToolsTests
     public async Task Two_agents_can_share_one_tool_class()
     {
         var services = new ServiceCollection();
-        services.UseScriptedModel("offline", () => new ScriptedChatClient(ToolCall, "first done", ToolCall, "second done"));
+        services.UseScriptedModel("offline", () => new ScriptedChatClient([ToolCall, "first done", ToolCall, "second done"]));
         services.AddPulseStackApp("Shared Tools", app => app
             .Agent("First", agent => Scripted(agent.Tools<InvoiceTools>()))
             .Agent("Second", agent => Scripted(agent.Tools<InvoiceTools>()))
