@@ -1,8 +1,11 @@
+using System.Net.ServerSentEvents;
+using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Agents.Applications;
 
 namespace PulseStack.AspNetCore;
@@ -13,7 +16,8 @@ public static class PulseStackEndpointRouteBuilderExtensions
     /// <summary>
     /// Maps the application under <paramref name="pattern"/>: <c>POST {pattern}</c> runs it with a JSON body
     /// <c>{ "input": "..." }</c>, and <c>GET {pattern}/health</c> checks that it can be prepared without
-    /// calling a model. The returned group lets the host add authorization, CORS or rate limiting.
+    /// calling a model. <c>POST {pattern}/stream</c> takes the same body and answers with server-sent events,
+    /// one per progress event; add <c>?text=true</c> to include the model's text as it is generated. The returned group lets the host add authorization, CORS or rate limiting.
     /// </summary>
     /// <remarks>
     /// A step that fails is reported as <c>200</c> with <c>success: false</c>. <c>400</c> means the input was
@@ -95,7 +99,87 @@ public static class PulseStackEndpointRouteBuilderExtensions
             }
         }));
 
+        group.MapPost("stream", (Delegate)(IResult (
+            [FromBody] PulseStackRunRequest request,
+            [FromServices] IPulseStackApp app,
+            [FromServices] ILoggerFactory loggerFactory,
+            HttpContext http,
+            CancellationToken cancellationToken,
+            [FromQuery(Name = "text")] bool includeText = false) =>
+        {
+            if (string.IsNullOrWhiteSpace(request?.Input))
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The input is required.");
+
+            if (request.Input.Length > options.MaxInputLength)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: $"The input is longer than the {options.MaxInputLength} characters allowed.");
+            }
+
+            var progress = app.StreamAsync(
+                request.Input,
+                new WorkflowStreamOptions { IncludeTextDeltas = includeText },
+                cancellationToken);
+
+            return TypedResults.ServerSentEvents(
+                ToServerSentEvents(progress, loggerFactory, http.TraceIdentifier, cancellationToken));
+        }));
+
         return group;
+    }
+
+    // The response has already started when a run fails, so a failure is sent as an "error" event
+    // that carries only a trace id. The cause is logged. A client that disconnects ends the stream
+    // quietly, and stopping enumeration cancels the run.
+    private static async IAsyncEnumerable<SseItem<Dictionary<string, object?>>> ToServerSentEvents(
+        IAsyncEnumerable<WorkflowProgressEvent> progress,
+        ILoggerFactory loggerFactory,
+        string traceId,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await using var enumerator = progress.GetAsyncEnumerator(cancellationToken);
+
+        while (true)
+        {
+            WorkflowProgressEvent? current = null;
+            Exception? failure = null;
+
+            try
+            {
+                if (await enumerator.MoveNextAsync().ConfigureAwait(false))
+                    current = enumerator.Current;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                yield break;
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+
+            if (failure is not null)
+            {
+                loggerFactory.CreateLogger("PulseStack.AspNetCore").LogError(
+                    failure, "The application stream failed. Trace id {TraceId}.", traceId);
+
+                yield return new SseItem<Dictionary<string, object?>>(
+                    new()
+                    {
+                        ["message"] = "The application could not run.",
+                        ["traceId"] = traceId
+                    },
+                    PulseStackStreamEvents.ErrorEvent);
+                yield break;
+            }
+
+            if (current is null)
+                yield break;
+
+            var (eventType, data) = PulseStackStreamEvents.Map(current);
+            yield return new SseItem<Dictionary<string, object?>>(data, eventType);
+        }
     }
 
     private static IResult Failure(
