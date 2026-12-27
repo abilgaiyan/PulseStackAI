@@ -62,7 +62,7 @@ internal static class WorkflowDocumentJsonReader
 
     private static LoopStepDocument ReadLoop(JsonElement e)
     {
-        Validate(e, ["fanOutText", "items", "kind", "name", "step", "stepId"]);
+        AIAssetDocumentJsonReader.EnsureObject(e, "workflow", ["fanOutText", "items", "kind", "name", "step", "stepId"], ["items", "kind", "name", "step", "stepId"]);
         var fanOutText = e.TryGetProperty("fanOutText", out _) && Boolean(e, "fanOutText");
         return new LoopStepDocument(String(e, "stepId"), String(e, "name"),
             ReadValue(AIAssetDocumentJsonReader.Required(e, "items")), ReadStep(AIAssetDocumentJsonReader.Required(e, "step")),
