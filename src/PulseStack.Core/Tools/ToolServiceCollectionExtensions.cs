@@ -85,7 +85,7 @@ public static class ToolServiceCollectionExtensions
     /// <summary>
     /// Describes the tools a <c>[Tool]</c> class declares (name, description, category) without registering them.
     /// </summary>
-    public static IReadOnlyList<ToolDescriptor> DescribeTools(Type toolType)
+    public static IReadOnlyList<ToolDeclaration> DescribeTools(Type toolType)
     {
         ArgumentNullException.ThrowIfNull(toolType);
 
@@ -93,7 +93,7 @@ public static class ToolServiceCollectionExtensions
             .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
             .Select(method => (Method: method, Attribute: method.GetCustomAttribute<ToolAttribute>()))
             .Where(x => x.Attribute is not null)
-            .Select(x => new ToolDescriptor(
+            .Select(x => new ToolDeclaration(
                 x.Attribute!.Name ?? DefaultName(x.Method),
                 x.Attribute.Description,
                 x.Attribute.Category))
