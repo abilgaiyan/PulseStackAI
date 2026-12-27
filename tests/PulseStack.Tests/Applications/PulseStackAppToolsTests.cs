@@ -55,8 +55,9 @@ public sealed class PulseStackAppToolsTests
     [Fact]
     public async Task Two_agents_can_share_one_tool_class()
     {
+        // Each agent gets its own scripted client, so both replay: tool call, then answer.
         var services = new ServiceCollection();
-        services.UseScriptedModel("offline", () => new ScriptedChatClient([ToolCall, "first done", ToolCall, "second done"]));
+        services.UseScriptedModel("offline", () => new ScriptedChatClient([ToolCall, "done"]));
         services.AddPulseStackApp("Shared Tools", app => app
             .Agent("First", agent => Scripted(agent.Tools<InvoiceTools>()))
             .Agent("Second", agent => Scripted(agent.Tools<InvoiceTools>()))
@@ -67,7 +68,7 @@ public sealed class PulseStackAppToolsTests
         var result = await provider.GetRequiredService<IPulseStackApp>().RunAsync("go");
 
         Assert.True(result.Success, result.Error);
-        Assert.Equal("second done", result.Output);
+        Assert.Equal("done", result.Output);
         Assert.Equal(2, provider.GetRequiredService<InvoiceTools>().Calls);
     }
 
