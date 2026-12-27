@@ -1,3 +1,6 @@
+using PulseStack.Core.Tools;
+using PulseStack.Abstractions.Runtime.Realization.Binding;
+using PulseStack.Abstractions.Assets;
 using Microsoft.Extensions.DependencyInjection;
 using PulseStack.Abstractions.Persistence.AIAssets.Storage;
 using PulseStack.Abstractions.Runtime.Pipeline;
@@ -61,6 +64,8 @@ public static class PulseStackAppServiceCollectionExtensions
         if (!services.Any(d => d.ServiceType == typeof(IWorkflowRuntime)))
             services.AddPulseStackWorkflows();
 
+        RegisterTools(services, definition);
+
         // Respect storage the application already composed; otherwise compose it.
         if (!services.Any(d => d.ServiceType == typeof(ISerializedAIAssetStore)))
         {
@@ -89,5 +94,21 @@ public static class PulseStackAppServiceCollectionExtensions
             new PulseStackApp(provider.GetRequiredService<IServiceScopeFactory>(), definition));
 
         return services;
+    }
+
+    private static void RegisterTools(IServiceCollection services, PulseStackAppDefinition definition)
+    {
+        foreach (var toolType in definition.Agents.SelectMany(a => a.ToolTypes).Distinct())
+        {
+            // A class the application already registered with AddPulseStackTools is used as it is.
+            if (!services.Any(d => d.ServiceType == toolType))
+                services.AddPulseStackTools(toolType);
+
+            foreach (var tool in ToolServiceCollectionExtensions.DescribeTools(toolType))
+            {
+                var id = new AssetId(PulseStackIds.Create(definition.Name, "tool", tool.Name));
+                services.AddSingleton(new ToolBindingRegistration(ToolAssetFactory.ReferenceFor(id), tool.Name));
+            }
+        }
     }
 }

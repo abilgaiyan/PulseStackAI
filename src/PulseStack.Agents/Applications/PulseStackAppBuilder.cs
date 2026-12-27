@@ -1,3 +1,4 @@
+using PulseStack.Core.Tools;
 namespace PulseStack.Agents.Applications;
 
 /// <summary>
@@ -99,6 +100,21 @@ public sealed class PulseStackAppBuilder
         if (duplicate is not null)
             throw new InvalidOperationException($"Application '{Name}' declares agent '{duplicate.Key}' more than once.");
 
+        var toolsByName = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
+        foreach (var toolType in agents.SelectMany(a => a.ToolTypes).Distinct())
+        {
+            foreach (var tool in ToolServiceCollectionExtensions.DescribeTools(toolType))
+            {
+                if (toolsByName.TryGetValue(tool.Name, out var existing) && existing != toolType)
+                {
+                    throw new InvalidOperationException(
+                        $"Application '{Name}' declares a tool named '{tool.Name}' on both {existing.Name} and {toolType.Name}.");
+                }
+
+                toolsByName[tool.Name] = toolType;
+            }
+        }
+
         var known = agents.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         foreach (var step in _steps)
@@ -130,6 +146,7 @@ public sealed class PulseStackAgentBuilder
     private string? _goal;
     private string? _role;
     private Guid? _id;
+    private readonly List<Type> _toolTypes = [];
 
     internal PulseStackAgentBuilder(string name) => Name = name;
 
@@ -173,6 +190,24 @@ public sealed class PulseStackAgentBuilder
         return this;
     }
 
+    /// <summary>
+    /// Gives the agent the tools declared on <typeparamref name="T"/>: its public methods marked
+    /// <c>[Tool]</c>. The class is registered for you, as <c>AddPulseStackTools&lt;T&gt;()</c> would,
+    /// unless it is already registered in the service collection.
+    /// </summary>
+    public PulseStackAgentBuilder Tools<T>() where T : class => Tools(typeof(T));
+
+    /// <inheritdoc cref="Tools{T}"/>
+    public PulseStackAgentBuilder Tools(Type toolType)
+    {
+        ArgumentNullException.ThrowIfNull(toolType);
+
+        if (!_toolTypes.Contains(toolType))
+            _toolTypes.Add(toolType);
+
+        return this;
+    }
+
     /// <summary>Pins the identity of the Agent asset.</summary>
     public PulseStackAgentBuilder WithId(Guid id)
     {
@@ -191,7 +226,7 @@ public sealed class PulseStackAgentBuilder
         if (string.IsNullOrWhiteSpace(_instructions))
             throw new InvalidOperationException($"Agent '{Name}' needs instructions. Call Instructions(...).");
 
-        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id);
+        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id, _toolTypes.ToArray());
     }
 }
 
@@ -202,7 +237,8 @@ internal sealed record PulseStackAgentSpec(
     string Instructions,
     string Goal,
     string Role,
-    Guid? Id);
+    Guid? Id,
+    IReadOnlyList<Type> ToolTypes);
 
 internal sealed record PulseStackStepSpec(string? Name, IReadOnlyList<string> Agents);
 

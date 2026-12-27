@@ -82,6 +82,32 @@ public static class ToolServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Describes the tools a <c>[Tool]</c> class declares (name, description, category) without registering them.
+    /// </summary>
+    public static IReadOnlyList<ToolDescriptor> DescribeTools(Type toolType)
+    {
+        ArgumentNullException.ThrowIfNull(toolType);
+
+        var descriptors = toolType
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Select(method => (Method: method, Attribute: method.GetCustomAttribute<ToolAttribute>()))
+            .Where(x => x.Attribute is not null)
+            .Select(x => new ToolDescriptor(
+                x.Attribute!.Name ?? DefaultName(x.Method),
+                x.Attribute.Description,
+                x.Attribute.Category))
+            .ToList();
+
+        if (descriptors.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"{toolType.Name} has no public methods marked with [Tool].");
+        }
+
+        return descriptors;
+    }
+
     private static string DefaultName(MethodInfo method)
         => method.Name.Length > "Async".Length && method.Name.EndsWith("Async", StringComparison.Ordinal)
             ? method.Name[..^"Async".Length]
