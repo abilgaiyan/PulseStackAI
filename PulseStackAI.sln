@@ -37,6 +37,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PulseStack.Quickstart", "sa
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PulseStack.AspNetCore", "src\PulseStack.AspNetCore\PulseStack.AspNetCore.csproj", "{0A48BCCE-D4EF-4015-8F19-E0F7E41AA627}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PulseStack.Knowledge", "src\PulseStack.Knowledge\PulseStack.Knowledge.csproj", "{C8DC299F-3193-4442-8F1E-090ED557D02C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -215,6 +217,18 @@ Global
 		{0A48BCCE-D4EF-4015-8F19-E0F7E41AA627}.Release|x64.Build.0 = Release|Any CPU
 		{0A48BCCE-D4EF-4015-8F19-E0F7E41AA627}.Release|x86.ActiveCfg = Release|Any CPU
 		{0A48BCCE-D4EF-4015-8F19-E0F7E41AA627}.Release|x86.Build.0 = Release|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Debug|x64.Build.0 = Debug|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Debug|x86.Build.0 = Debug|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Release|x64.ActiveCfg = Release|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Release|x64.Build.0 = Release|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Release|x86.ActiveCfg = Release|Any CPU
+		{C8DC299F-3193-4442-8F1E-090ED557D02C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionStep = FALSE
@@ -234,5 +248,6 @@ Global
 		{E3FB6171-999C-4F1A-A2F9-FB58CE682165} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{7B2C4E91-3D5A-4F68-9A1C-2E8D6F0B4A57} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{0A48BCCE-D4EF-4015-8F19-E0F7E41AA627} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{C8DC299F-3193-4442-8F1E-090ED557D02C} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
