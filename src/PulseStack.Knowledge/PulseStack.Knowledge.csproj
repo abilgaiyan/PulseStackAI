@@ -2,10 +2,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\PulseStack.Abstractions\PulseStack.Abstractions.csproj" />
+    <ProjectReference Include="..\PulseStack.Agents\PulseStack.Agents.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -236,12 +236,27 @@ internal sealed class PulseStackApp : IPulseStackApp
         var workflows = services.GetRequiredService<WorkflowAssetFactory>();
         var projects = services.GetRequiredService<ProjectAssetFactory>();
         var toolFactory = services.GetRequiredService<ToolAssetFactory>();
+        var knowledgeFactory = services.GetRequiredService<KnowledgeAssetFactory>();
 
         var app = _definition.Name;
         var all = new List<IAsset>();
         var agents = new Dictionary<string, AgentDefinition>(StringComparer.OrdinalIgnoreCase);
         var sharedModels = new Dictionary<string, ModelAsset>(StringComparer.OrdinalIgnoreCase);
         var toolAssets = new Dictionary<string, ToolAsset>(StringComparer.OrdinalIgnoreCase);
+
+        var knowledgeAssets = new Dictionary<string, KnowledgeAsset>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in _definition.KnowledgeSources)
+        {
+            var knowledgeAsset = knowledgeFactory.Create(
+                new AssetId(PulseStackIds.Create(app, "knowledge", source.Name)),
+                new KnowledgeAssetOptions
+                {
+                    Name = source.Name,
+                    Description = $"Knowledge '{source.Name}' of application '{app}'."
+                });
+            knowledgeAssets.Add(source.Name, knowledgeAsset);
+            all.Add(knowledgeAsset);
+        }
 
         foreach (var spec in _definition.Agents)
         {
@@ -291,6 +306,9 @@ internal sealed class PulseStackApp : IPulseStackApp
 
                 agentBuilder.UseTool(Reference(toolAsset));
             }
+
+            foreach (var knowledgeName in spec.KnowledgeNames)
+                agentBuilder.UseKnowledge(Reference(knowledgeAssets[knowledgeName]));
 
             var agent = agentBuilder.Build();
 
