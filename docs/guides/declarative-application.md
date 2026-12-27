@@ -525,4 +525,6 @@ Console.WriteLine(result.Success ? result.Output : result.Error);
 - **Steps** are `Run(agent)` and `Parallel(name, agents...)`. Defaults: an agent's goal is its instructions and its role is its name.
 - `AddPulseStackApp` composes the core, agent and workflow services and storage itself. You still register the model provider, and one application can be declared per service collection.
 - Call `IPulseStackApp.InitializeAsync()` at startup to fail fast on configuration errors.
-- For multiple applications, conditions, loops, retries or tools, use the explicit authoring described in this guide.
+- **Tools**: `a.Tools<InvoiceTools>()` gives an agent the public methods of a class that are marked `[Tool]`. The class is registered for you (as `AddPulseStackTools<T>()` would, unless you already registered it), and each tool becomes a Tool asset with an identity derived from the application and tool name. Agents can share a class; the same tool name on two different classes is rejected.
+- **Streaming**: `IPulseStackApp.StreamAsync(input)` reports step progress as it happens; with `new WorkflowStreamOptions { IncludeTextDeltas = true }` it also streams the model's text, and `StreamTextAsync(input)` yields just that text.
+- For multiple applications, conditions, loops or retries, use the explicit authoring described in this guide.
