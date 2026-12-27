@@ -109,3 +109,44 @@ public sealed class PulseStackAppConditionTests
         Assert.Contains("Ghost", exception.Message);
     }
 }
+
+public sealed class PulseStackAppRetryTests
+{
+    [Fact]
+    public async Task Retry_runs_the_agent_again_after_a_failure()
+    {
+        var calls = 0;
+        var services = new ServiceCollection();
+        services.UseScriptedModel("offline", () => ScriptedChatClient.FromResponses(
+        [
+            () =>
+            {
+                calls++;
+                throw new InvalidOperationException("transient");
+            },
+            () =>
+            {
+                calls++;
+                return new Microsoft.Extensions.AI.ChatResponse(
+                    new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.Assistant, "recovered"));
+            }
+        ]));
+        services.AddPulseStackApp("Retrying", app => app
+            .Agent("Writer", a => a.Model("Scripted", "offline").Instructions("Write."))
+            .Retry("Writer", 3));
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+
+        var result = await provider.GetRequiredService<IPulseStackApp>().RunAsync("go");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("recovered", result.Output);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void Retry_needs_at_least_one_attempt()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ServiceCollection().AddPulseStackApp("X", app => app.Retry("A", 0)));
+    }
+}

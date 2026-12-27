@@ -528,5 +528,6 @@ Console.WriteLine(result.Success ? result.Output : result.Error);
 - **Tools**: `a.Tools<InvoiceTools>()` gives an agent the public methods of a class that are marked `[Tool]`. The class is registered for you (as `AddPulseStackTools<T>()` would, unless you already registered it), and each tool becomes a Tool asset with an identity derived from the application and tool name. Agents can share a class; the same tool name on two different classes is rejected.
 - **Streaming**: `IPulseStackApp.StreamAsync(input)` reports step progress as it happens; with `new WorkflowStreamOptions { IncludeTextDeltas = true }` it also streams the model's text, and `StreamTextAsync(input)` yields just that text.
 - - **Conditions.** `.If(PulseStackCondition.OutputContains("urgent").IgnoreCase(), "Escalate", "Archive")` runs one agent or the other depending on the previous output; `OutputEquals`, `OutputStartsWith`, `OutputIsEmpty`, `.Not()` and `.OnStep("ParallelName")` are also available. Without an else agent the previous output passes through when the condition is false.
+- **Retries.** `.Retry("Writer", maxAttempts: 3)` runs the agent again if it fails, up to three attempts in total.
 
-For multiple applications, loops or retries, use the explicit authoring described in this guide.
+For multiple applications or loops, use the explicit authoring described in this guide.

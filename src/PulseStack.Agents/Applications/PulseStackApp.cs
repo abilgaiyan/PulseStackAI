@@ -319,6 +319,16 @@ internal sealed class PulseStackApp : IPulseStackApp
                 continue;
             }
 
+            if (step.MaxAttempts > 1)
+            {
+                steps.Add(DurableWorkflowStep.Retry(
+                    new WorkflowStepId(PulseStackIds.Create(app, "step", index.ToString(), "retry")),
+                    runs[0],
+                    step.MaxAttempts,
+                    $"Retry {index + 1}"));
+                continue;
+            }
+
             steps.Add(step.Name is null
                 ? runs[0]
                 : DurableWorkflowStep.Parallel(

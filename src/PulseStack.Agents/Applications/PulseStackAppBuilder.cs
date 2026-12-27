@@ -49,6 +49,19 @@ public sealed class PulseStackAppBuilder
     }
 
     /// <summary>
+    /// Adds a step that runs one agent and runs it again, up to <paramref name="maxAttempts"/> times in
+    /// total, if it fails.
+    /// </summary>
+    public PulseStackAppBuilder Retry(string agent, int maxAttempts = 3)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agent);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxAttempts, 1);
+
+        _steps.Add(new PulseStackStepSpec(null, [agent], null, maxAttempts));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a step that runs several agents at the same time. Their outputs are joined,
     /// one per line, and passed to the next step.
     /// </summary>
@@ -274,7 +287,8 @@ internal sealed record PulseStackAgentSpec(
 internal sealed record PulseStackStepSpec(
     string? Name,
     IReadOnlyList<string> Agents,
-    PulseStackCondition? Condition = null);
+    PulseStackCondition? Condition = null,
+    int MaxAttempts = 1);
 
 internal sealed record PulseStackAppDefinition(
     string Name,
