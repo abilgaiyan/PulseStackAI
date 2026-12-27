@@ -308,6 +308,17 @@ internal sealed class PulseStackApp : IPulseStackApp
                     Reference(agents[agentName])))
                 .ToArray();
 
+            if (step.Condition is not null)
+            {
+                steps.Add(DurableWorkflowStep.Conditional(
+                    new WorkflowStepId(PulseStackIds.Create(app, "step", index.ToString())),
+                    $"Condition {index + 1}",
+                    step.Condition.ToDefinition(),
+                    runs[0],
+                    runs.Length > 1 ? runs[1] : null));
+                continue;
+            }
+
             steps.Add(step.Name is null
                 ? runs[0]
                 : DurableWorkflowStep.Parallel(

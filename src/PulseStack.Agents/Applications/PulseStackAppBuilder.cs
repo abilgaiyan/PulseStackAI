@@ -61,6 +61,23 @@ public sealed class PulseStackAppBuilder
         return this;
     }
 
+    /// <summary>
+    /// Adds a step that runs <paramref name="thenAgent"/> when <paramref name="condition"/> holds and
+    /// <paramref name="elseAgent"/> (if given) otherwise. Without an else agent the previous output
+    /// passes through unchanged when the condition is false.
+    /// </summary>
+    public PulseStackAppBuilder If(PulseStackCondition condition, string thenAgent, string? elseAgent = null)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(thenAgent);
+
+        _steps.Add(new PulseStackStepSpec(
+            null,
+            elseAgent is null ? [thenAgent] : [thenAgent, elseAgent],
+            condition));
+        return this;
+    }
+
     /// <summary>Pins the identity of the application's Project asset.</summary>
     public PulseStackAppBuilder WithId(Guid id)
     {
@@ -116,6 +133,20 @@ public sealed class PulseStackAppBuilder
         }
 
         var known = agents.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var parallelNames = _steps
+            .Where(s => s.Name is not null)
+            .Select(s => s.Name!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var conditional in _steps.Where(s => s.Condition?.StepName is not null))
+        {
+            if (!parallelNames.Contains(conditional.Condition!.StepName!))
+            {
+                throw new InvalidOperationException(
+                    $"Application '{Name}' has a condition on step '{conditional.Condition.StepName}', " +
+                    "but no Parallel step has that name.");
+            }
+        }
 
         foreach (var step in _steps)
         {
@@ -240,7 +271,10 @@ internal sealed record PulseStackAgentSpec(
     Guid? Id,
     IReadOnlyList<Type> ToolTypes);
 
-internal sealed record PulseStackStepSpec(string? Name, IReadOnlyList<string> Agents);
+internal sealed record PulseStackStepSpec(
+    string? Name,
+    IReadOnlyList<string> Agents,
+    PulseStackCondition? Condition = null);
 
 internal sealed record PulseStackAppDefinition(
     string Name,
