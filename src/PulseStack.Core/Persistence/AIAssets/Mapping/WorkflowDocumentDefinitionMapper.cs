@@ -112,7 +112,8 @@ internal static class WorkflowDocumentDefinitionMapper
             Id = ParseStepId(document.StepId, $"{path}.stepId"),
             Name = document.Name,
             Items = FromDocument(document.Items, $"{path}.items"),
-            Step = FromDocument(document.Step, $"{path}.step")
+            Step = FromDocument(document.Step, $"{path}.step"),
+            FanOutText = document.FanOutText
         };
     }
 

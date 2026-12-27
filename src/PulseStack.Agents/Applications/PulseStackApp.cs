@@ -1,3 +1,4 @@
+using PulseStack.Core.Tools;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using PulseStack.Abstractions.Assets;
@@ -9,6 +10,7 @@ using PulseStack.Abstractions.Runtime.Invocation.Application;
 using PulseStack.Abstractions.Runtime.Pipeline;
 using PulseStack.Abstractions.Runtime.Usage;
 using PulseStack.Abstractions.Workflows;
+using PulseStack.Abstractions.Workflows.Values;
 using PulseStack.Agents.Builders;
 using PulseStack.Core.Assets;
 
@@ -233,11 +235,13 @@ internal sealed class PulseStackApp : IPulseStackApp
         var prompts = services.GetRequiredService<PromptAssetFactory>();
         var workflows = services.GetRequiredService<WorkflowAssetFactory>();
         var projects = services.GetRequiredService<ProjectAssetFactory>();
+        var toolFactory = services.GetRequiredService<ToolAssetFactory>();
 
         var app = _definition.Name;
         var all = new List<IAsset>();
         var agents = new Dictionary<string, AgentDefinition>(StringComparer.OrdinalIgnoreCase);
         var sharedModels = new Dictionary<string, ModelAsset>(StringComparer.OrdinalIgnoreCase);
+        var toolAssets = new Dictionary<string, ToolAsset>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var spec in _definition.Agents)
         {
@@ -261,13 +265,34 @@ internal sealed class PulseStackApp : IPulseStackApp
                     SystemInstructions = spec.Instructions
                 });
 
-            var agent = new AgentBuilder(spec.Name)
+            var agentBuilder = new AgentBuilder(spec.Name)
                 .WithId(new AssetId(spec.Id ?? PulseStackIds.Create(app, "agent", spec.Name)))
                 .WithGoal(spec.Goal)
                 .WithRole(spec.Role)
                 .UseModel(Reference(model))
-                .UsePrompt(Reference(prompt))
-                .Build();
+                .UsePrompt(Reference(prompt));
+
+            // Tools are shared by name, like models: one Tool asset however many agents use it.
+            foreach (var tool in spec.ToolTypes.SelectMany(ToolServiceCollectionExtensions.DescribeTools))
+            {
+                if (!toolAssets.TryGetValue(tool.Name, out var toolAsset))
+                {
+                    toolAsset = toolFactory.Create(
+                        new AssetId(PulseStackIds.Create(app, "tool", tool.Name)),
+                        new ToolAssetOptions
+                        {
+                            Name = tool.Name,
+                            Description = tool.Description,
+                            Category = tool.Category
+                        });
+                    toolAssets.Add(tool.Name, toolAsset);
+                    all.Add(toolAsset);
+                }
+
+                agentBuilder.UseTool(Reference(toolAsset));
+            }
+
+            var agent = agentBuilder.Build();
 
             all.Add(prompt);
             all.Add(agent);
@@ -283,6 +308,38 @@ internal sealed class PulseStackApp : IPulseStackApp
                     new WorkflowStepId(PulseStackIds.Create(app, "step", index.ToString(), child.ToString())),
                     Reference(agents[agentName])))
                 .ToArray();
+
+            if (step.Condition is not null)
+            {
+                steps.Add(DurableWorkflowStep.Conditional(
+                    new WorkflowStepId(PulseStackIds.Create(app, "step", index.ToString())),
+                    $"Condition {index + 1}",
+                    step.Condition.ToDefinition(),
+                    runs[0],
+                    runs.Length > 1 ? runs[1] : null));
+                continue;
+            }
+
+            if (step.ForEachLine)
+            {
+                steps.Add(DurableWorkflowStep.Loop(
+                    new WorkflowStepId(PulseStackIds.Create(app, "step", index.ToString())),
+                    new CurrentOutputValueDefinition(),
+                    runs[0],
+                    $"ForEach {index + 1}",
+                    fanOutText: true));
+                continue;
+            }
+
+            if (step.MaxAttempts > 1)
+            {
+                steps.Add(DurableWorkflowStep.Retry(
+                    new WorkflowStepId(PulseStackIds.Create(app, "step", index.ToString(), "retry")),
+                    runs[0],
+                    step.MaxAttempts,
+                    $"Retry {index + 1}"));
+                continue;
+            }
 
             steps.Add(step.Name is null
                 ? runs[0]

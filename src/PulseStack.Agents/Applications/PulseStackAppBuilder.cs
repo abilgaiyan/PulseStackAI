@@ -1,3 +1,4 @@
+using PulseStack.Core.Tools;
 namespace PulseStack.Agents.Applications;
 
 /// <summary>
@@ -12,6 +13,7 @@ public sealed class PulseStackAppBuilder
 {
     private readonly List<PulseStackAgentBuilder> _agents = [];
     private readonly List<PulseStackStepSpec> _steps = [];
+    private readonly Dictionary<string, (string Provider, string Model)> _models = new(StringComparer.OrdinalIgnoreCase);
 
     internal PulseStackAppBuilder(string name)
     {
@@ -25,6 +27,22 @@ public sealed class PulseStackAppBuilder
     internal Guid? ProjectId { get; private set; }
 
     internal string? PersistPath { get; private set; }
+
+    /// <summary>
+    /// Names a provider and model so agents can pick it with <c>Model("name")</c> instead of repeating
+    /// the provider and model id. Change it here to move every agent that uses it.
+    /// </summary>
+    public PulseStackAppBuilder Model(string name, string provider, string model)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+
+        if (!_models.TryAdd(name, (provider, model)))
+            throw new InvalidOperationException($"Application '{Name}' declares model '{name}' more than once.");
+
+        return this;
+    }
 
     /// <summary>Declares an agent. Its name is used to refer to it from steps.</summary>
     public PulseStackAppBuilder Agent(string name, Action<PulseStackAgentBuilder> configure)
@@ -48,6 +66,32 @@ public sealed class PulseStackAppBuilder
     }
 
     /// <summary>
+    /// Adds a step that runs one agent and runs it again, up to <paramref name="maxAttempts"/> times in
+    /// total, if it fails.
+    /// </summary>
+    public PulseStackAppBuilder Retry(string agent, int maxAttempts = 3)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agent);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxAttempts, 1);
+
+        _steps.Add(new PulseStackStepSpec(null, [agent], null, maxAttempts));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a step that splits the previous output into lines and runs <paramref name="agent"/> once per
+    /// line, with that line as its input. The outputs are joined, one per line, and passed on. When the
+    /// previous output has no lines the step does nothing.
+    /// </summary>
+    public PulseStackAppBuilder ForEach(string agent)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agent);
+
+        _steps.Add(new PulseStackStepSpec(null, [agent], null, 1, true));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a step that runs several agents at the same time. Their outputs are joined,
     /// one per line, and passed to the next step.
     /// </summary>
@@ -57,6 +101,23 @@ public sealed class PulseStackAppBuilder
         ArgumentNullException.ThrowIfNull(agents);
 
         _steps.Add(new PulseStackStepSpec(name, agents));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a step that runs <paramref name="thenAgent"/> when <paramref name="condition"/> holds and
+    /// <paramref name="elseAgent"/> (if given) otherwise. Without an else agent the previous output
+    /// passes through unchanged when the condition is false.
+    /// </summary>
+    public PulseStackAppBuilder If(PulseStackCondition condition, string thenAgent, string? elseAgent = null)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(thenAgent);
+
+        _steps.Add(new PulseStackStepSpec(
+            null,
+            elseAgent is null ? [thenAgent] : [thenAgent, elseAgent],
+            condition));
         return this;
     }
 
@@ -91,7 +152,7 @@ public sealed class PulseStackAppBuilder
         if (_steps.Count == 0)
             throw new InvalidOperationException($"Application '{Name}' declares no steps. Add one with Run(...).");
 
-        var agents = _agents.Select(a => a.Build()).ToArray();
+        var agents = _agents.Select(a => a.Build(_models)).ToArray();
 
         var duplicate = agents
             .GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
@@ -99,7 +160,36 @@ public sealed class PulseStackAppBuilder
         if (duplicate is not null)
             throw new InvalidOperationException($"Application '{Name}' declares agent '{duplicate.Key}' more than once.");
 
+        var toolsByName = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
+        foreach (var toolType in agents.SelectMany(a => a.ToolTypes).Distinct())
+        {
+            foreach (var tool in ToolServiceCollectionExtensions.DescribeTools(toolType))
+            {
+                if (toolsByName.TryGetValue(tool.Name, out var existing) && existing != toolType)
+                {
+                    throw new InvalidOperationException(
+                        $"Application '{Name}' declares a tool named '{tool.Name}' on both {existing.Name} and {toolType.Name}.");
+                }
+
+                toolsByName[tool.Name] = toolType;
+            }
+        }
+
         var known = agents.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var parallelNames = _steps
+            .Where(s => s.Name is not null)
+            .Select(s => s.Name!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var conditional in _steps.Where(s => s.Condition?.StepName is not null))
+        {
+            if (!parallelNames.Contains(conditional.Condition!.StepName!))
+            {
+                throw new InvalidOperationException(
+                    $"Application '{Name}' has a condition on step '{conditional.Condition.StepName}', " +
+                    "but no Parallel step has that name.");
+            }
+        }
 
         foreach (var step in _steps)
         {
@@ -126,10 +216,12 @@ public sealed class PulseStackAgentBuilder
 {
     private string? _provider;
     private string? _model;
+    private string? _modelName;
     private string? _instructions;
     private string? _goal;
     private string? _role;
     private Guid? _id;
+    private readonly List<Type> _toolTypes = [];
 
     internal PulseStackAgentBuilder(string name) => Name = name;
 
@@ -143,6 +235,18 @@ public sealed class PulseStackAgentBuilder
 
         _provider = provider;
         _model = model;
+        _modelName = null;
+        return this;
+    }
+
+    /// <summary>Uses a model declared on the application with <c>app.Model(name, provider, model)</c>.</summary>
+    public PulseStackAgentBuilder Model(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        _modelName = name;
+        _provider = null;
+        _model = null;
         return this;
     }
 
@@ -173,6 +277,24 @@ public sealed class PulseStackAgentBuilder
         return this;
     }
 
+    /// <summary>
+    /// Gives the agent the tools declared on <typeparamref name="T"/>: its public methods marked
+    /// <c>[Tool]</c>. The class is registered for you, as <c>AddPulseStackTools&lt;T&gt;()</c> would,
+    /// unless it is already registered in the service collection.
+    /// </summary>
+    public PulseStackAgentBuilder Tools<T>() where T : class => Tools(typeof(T));
+
+    /// <inheritdoc cref="Tools{T}"/>
+    public PulseStackAgentBuilder Tools(Type toolType)
+    {
+        ArgumentNullException.ThrowIfNull(toolType);
+
+        if (!_toolTypes.Contains(toolType))
+            _toolTypes.Add(toolType);
+
+        return this;
+    }
+
     /// <summary>Pins the identity of the Agent asset.</summary>
     public PulseStackAgentBuilder WithId(Guid id)
     {
@@ -183,15 +305,29 @@ public sealed class PulseStackAgentBuilder
         return this;
     }
 
-    internal PulseStackAgentSpec Build()
+    internal PulseStackAgentSpec Build(IReadOnlyDictionary<string, (string Provider, string Model)> namedModels)
     {
+        if (_modelName is not null)
+        {
+            if (!namedModels.TryGetValue(_modelName, out var named))
+            {
+                throw new InvalidOperationException(
+                    $"Agent '{Name}' uses model '{_modelName}', but no such model is declared. " +
+                    $"Declare it with Model(\"{_modelName}\", provider, model). " +
+                    $"Declared models: {(namedModels.Count == 0 ? "none" : string.Join(", ", namedModels.Keys))}.");
+            }
+
+            _provider = named.Provider;
+            _model = named.Model;
+        }
+
         if (string.IsNullOrWhiteSpace(_provider) || string.IsNullOrWhiteSpace(_model))
-            throw new InvalidOperationException($"Agent '{Name}' needs a model. Call Model(provider, model).");
+            throw new InvalidOperationException($"Agent '{Name}' needs a model. Call Model(provider, model) or Model(name).");
 
         if (string.IsNullOrWhiteSpace(_instructions))
             throw new InvalidOperationException($"Agent '{Name}' needs instructions. Call Instructions(...).");
 
-        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id);
+        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id, _toolTypes.ToArray());
     }
 }
 
@@ -202,9 +338,15 @@ internal sealed record PulseStackAgentSpec(
     string Instructions,
     string Goal,
     string Role,
-    Guid? Id);
+    Guid? Id,
+    IReadOnlyList<Type> ToolTypes);
 
-internal sealed record PulseStackStepSpec(string? Name, IReadOnlyList<string> Agents);
+internal sealed record PulseStackStepSpec(
+    string? Name,
+    IReadOnlyList<string> Agents,
+    PulseStackCondition? Condition = null,
+    int MaxAttempts = 1,
+    bool ForEachLine = false);
 
 internal sealed record PulseStackAppDefinition(
     string Name,

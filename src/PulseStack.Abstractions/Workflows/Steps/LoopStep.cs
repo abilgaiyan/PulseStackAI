@@ -14,17 +14,22 @@ public sealed class LoopStep
 
     public IWorkflowStep Step { get; }
 
+    /// <summary>Each item is the input of one run of <see cref="Step"/>, and the outputs are joined one per line.</summary>
+    public bool FanOutText { get; }
+
     public IReadOnlyList<IWorkflowStep> Children => [Step];
 
     public LoopStep(
         string name,
         Func<PipelineContext, IEnumerable<object>> items,
-        IWorkflowStep step)
+        IWorkflowStep step,
+        bool fanOutText = false)
         : this(
             WorkflowStepId.New(),
             name,
             items,
-            step)
+            step,
+            fanOutText)
     {
     }
 
@@ -32,7 +37,8 @@ public sealed class LoopStep
         WorkflowStepId id,
         string name,
         Func<PipelineContext, IEnumerable<object>> items,
-        IWorkflowStep step)
+        IWorkflowStep step,
+        bool fanOutText = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(items);
@@ -42,5 +48,6 @@ public sealed class LoopStep
         Name = name;
         Items = items;
         Step = step;
+        FanOutText = fanOutText;
     }
 }

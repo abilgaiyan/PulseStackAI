@@ -69,7 +69,8 @@ internal static class WorkflowDefinitionDocumentMapper
                 stepId,
                 loop.Name,
                 ToDocument(loop.Items, $"{path}.items"),
-                ToDocument(loop.Step, $"{path}.step")),
+                ToDocument(loop.Step, $"{path}.step"),
+                loop.FanOutText),
             SwitchStepDefinition @switch => new SwitchStepDocument(
                 stepId,
                 @switch.Name,

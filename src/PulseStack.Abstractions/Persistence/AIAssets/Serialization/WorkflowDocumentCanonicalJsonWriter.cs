@@ -64,6 +64,7 @@ internal static class WorkflowDocumentCanonicalJsonWriter
                 WriteString(writer, "stepId", retry.StepId);
                 break;
             case LoopStepDocument loop:
+                if (loop.FanOutText) writer.WriteBoolean("fanOutText", true);
                 writer.WritePropertyName("items"); WriteValue(writer, loop.Items);
                 writer.WriteString("kind", "loop");
                 WriteString(writer, "name", loop.Name);
