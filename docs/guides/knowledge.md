@@ -29,7 +29,28 @@ services.AddPulseStackApp("Support", app => app
     .Run("Support"));
 ```
 
-`FromFiles(directory, "*.md")` reads files when an agent first needs them, labelling passages with the file's path relative to the directory. `FromText(id, text)` adds a fixed document. `TopK`, `MinScore`, `MaxBytes` and `ChunkSize` tune the search. The documents are embedded once per process and kept in memory.
+`FromFiles(directory, "*.md")` reads files when an agent first needs them, labelling passages with the file's path relative to the directory. `FromText(id, text)` adds a fixed document. `TopK`, `MinScore`, `MaxBytes` and `ChunkSize` tune the search. Without `Store(...)` the documents are embedded once per process and kept in memory.
+
+## Saving the index
+
+By default the chunks and embeddings live in memory, so every restart reads and embeds all documents again, which costs embedding calls. Add a store to keep them:
+
+```csharp
+.Knowledge("faq", k => k
+    .FromFiles("docs/faq")
+    .Embeddings("OpenAI", "text-embedding-3-small")
+    .Store(new JsonFileKnowledgeStore("data/faq.knowledge.json")))
+```
+
+With a store, each start loads the saved chunks, embeds only new or changed documents (compared by a content hash that also covers the file name and chunk size), and removes documents whose files are gone. A restart with no changes makes no embedding calls for documents.
+
+If the embedding model changes, the saved vectors no longer fit. The application then fails at setup with a message naming both models. Add `RebuildWhenModelChanges()` to clear the store and embed everything again. The model is the provider and model from `Embeddings(...)`; for a generator you registered yourself, it is taken from the generator's metadata when it reports one.
+
+### Using your own database
+
+A store is `IKnowledgeStore`, five small methods that only keep and return rows: `LoadAsync`, `SaveDocumentAsync`, `DeleteDocumentAsync`, `SaveEmbeddingModelAsync` and `ClearAsync`. Searching still runs in memory over what `LoadAsync` returns, so any database can implement it: SQL Server, PostgreSQL, Oracle, a cloud table or blob. Store the vector as a byte array (`float[]` as bytes) or base64 text. `JsonFileKnowledgeStore` is the reference. For a store built from injected services use `Store(provider => new MyStore(...))`.
+
+This suits thousands of chunks. For larger collections a store with native vector search (pgvector, Qdrant) will implement `IKnowledgeIndex` itself in a later package.
 
 ## Choosing the embedding model
 

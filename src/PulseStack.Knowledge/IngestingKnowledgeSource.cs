@@ -20,9 +20,10 @@ internal sealed class IngestingKnowledgeSource : IKnowledgeSource
         IEmbeddingGenerator<string, Embedding<float>> embeddings,
         IReadOnlyList<Func<CancellationToken, Task<IReadOnlyList<KnowledgeDocument>>>> loaders,
         VectorKnowledgeSourceOptions options,
-        ChunkingOptions chunking)
+        ChunkingOptions chunking,
+        IKnowledgeIndex? index = null)
     {
-        var index = new InMemoryKnowledgeIndex();
+        index ??= new InMemoryKnowledgeIndex();
         _ingestor = new KnowledgeIngestor(embeddings, index, chunking);
         _source = new VectorKnowledgeSource(name, embeddings, index, options);
         _loaders = loaders;
@@ -47,11 +48,11 @@ internal sealed class IngestingKnowledgeSource : IKnowledgeSource
             if (_ingested)
                 return;
 
+            var documents = new List<KnowledgeDocument>();
             foreach (var load in _loaders)
-            {
-                foreach (var document in await load(cancellationToken).ConfigureAwait(false))
-                    await _ingestor.IngestAsync(document, cancellationToken).ConfigureAwait(false);
-            }
+                documents.AddRange(await load(cancellationToken).ConfigureAwait(false));
+
+            await _ingestor.SyncAsync(documents, cancellationToken).ConfigureAwait(false);
 
             _ingested = true;
         }
