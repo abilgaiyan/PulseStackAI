@@ -43,6 +43,10 @@ public static class PulseStackKnowledgeExtensions
 
         return app.KnowledgeSource(name, provider =>
         {
+            // Reported here, not from inside a step, because a step failure never shows its cause.
+            foreach (var directory in builder.Directories.Where(d => !Directory.Exists(d)))
+                throw new DirectoryNotFoundException($"Knowledge '{name}' reads files from '{directory}', which does not exist.");
+
             var embeddings = provider.GetService<IEmbeddingGenerator<string, Embedding<float>>>()
                 ?? throw new InvalidOperationException(
                     $"Knowledge '{name}' needs an embedding generator. Register an " +

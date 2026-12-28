@@ -17,12 +17,15 @@ public sealed class PulseStackKnowledgeBuilder
 
     internal int ChunkCharacters { get; private set; } = new ChunkingOptions().MaxChunkCharacters;
 
+    internal List<string> Directories { get; } = [];
+
     internal IReadOnlyList<Func<CancellationToken, Task<IReadOnlyList<KnowledgeDocument>>>> Loaders => _loaders;
 
     /// <summary>
     /// Reads every file in <paramref name="directory"/> that matches <paramref name="searchPattern"/>,
     /// including subdirectories unless <paramref name="recursive"/> is false. Files are read the first
-    /// time an agent needs the knowledge; a missing directory fails then, with its path in the message.
+    /// time an agent needs the knowledge. A missing directory is reported when the knowledge is first
+    /// set up, with its path in the message, rather than as a failed agent step.
     /// Passages are labelled with the file's path relative to the directory.
     /// </summary>
     public PulseStackKnowledgeBuilder FromFiles(string directory, string searchPattern = "*.md", bool recursive = true)
@@ -30,11 +33,11 @@ public sealed class PulseStackKnowledgeBuilder
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentException.ThrowIfNullOrWhiteSpace(searchPattern);
 
+        Directories.Add(Path.GetFullPath(directory));
+
         _loaders.Add(async cancellationToken =>
         {
             var full = Path.GetFullPath(directory);
-            if (!Directory.Exists(full))
-                throw new DirectoryNotFoundException($"Knowledge '{Name}' reads files from '{full}', which does not exist.");
 
             var documents = new List<KnowledgeDocument>();
             var files = Directory
