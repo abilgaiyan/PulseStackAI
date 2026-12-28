@@ -50,6 +50,18 @@ public static class PulseStackKnowledgeExtensions
 
             var embeddings = ResolveEmbeddings(name, builder, provider);
 
+            StoreBackedKnowledgeIndex? stored = null;
+            if (builder.StoreFactory is { } createStore)
+            {
+                var storedIndex = new StoreBackedKnowledgeIndex(createStore(provider));
+                stored = storedIndex;
+
+                // Loaded here, once, so a changed embedding model is reported with its message rather than
+                // as a failed step. Task.Run keeps it independent of any synchronization context.
+                var model = EmbeddingModelName(builder, embeddings);
+                Task.Run(() => storedIndex.InitializeAsync(model, builder.RebuildOnModelChange)).GetAwaiter().GetResult();
+            }
+
             return new IngestingKnowledgeSource(
                 name,
                 embeddings,
@@ -60,7 +72,8 @@ public static class PulseStackKnowledgeExtensions
                     MinScore = builder.Score,
                     MaxBytes = builder.Bytes
                 },
-                new ChunkingOptions { MaxChunkCharacters = builder.ChunkCharacters });
+                new ChunkingOptions { MaxChunkCharacters = builder.ChunkCharacters },
+                stored);
         });
     }
 
@@ -90,5 +103,19 @@ public static class PulseStackKnowledgeExtensions
             ?? throw new InvalidOperationException(
                 $"Knowledge '{name}' needs an embedding generator. Call Embeddings(provider, model) on it, or register an " +
                 "IEmbeddingGenerator<string, Embedding<float>> in the service collection.");
+    }
+
+    // Identifies the model the vectors come from, so a store made with another model is noticed.
+    private static string EmbeddingModelName(
+        PulseStackKnowledgeBuilder builder,
+        IEmbeddingGenerator<string, Embedding<float>> embeddings)
+    {
+        if (builder.EmbeddingProvider is { } provider)
+            return $"{provider.ToLowerInvariant()}/{builder.EmbeddingModel}";
+
+        var metadata = embeddings.GetService<EmbeddingGeneratorMetadata>();
+        return metadata?.DefaultModelId is { Length: > 0 } model
+            ? $"{metadata.ProviderName ?? "embeddings"}/{model}".ToLowerInvariant()
+            : "unknown";
     }
 }

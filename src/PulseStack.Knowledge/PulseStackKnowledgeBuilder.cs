@@ -21,6 +21,10 @@ public sealed class PulseStackKnowledgeBuilder
 
     internal string? EmbeddingModel { get; private set; }
 
+    internal Func<IServiceProvider, IKnowledgeStore>? StoreFactory { get; private set; }
+
+    internal bool RebuildOnModelChange { get; private set; }
+
     internal List<string> Directories { get; } = [];
 
     internal IReadOnlyList<Func<CancellationToken, Task<IReadOnlyList<KnowledgeDocument>>>> Loaders => _loaders;
@@ -83,6 +87,39 @@ public sealed class PulseStackKnowledgeBuilder
 
         EmbeddingProvider = provider;
         EmbeddingModel = model;
+        return this;
+    }
+
+    /// <summary>
+    /// Saves the chunks and embeddings to <paramref name="store"/>, so they survive a restart. After a restart
+    /// only new or changed documents are embedded, and documents that are gone are removed. Use
+    /// <see cref="JsonFileKnowledgeStore"/>, or implement <see cref="IKnowledgeStore"/> for a database.
+    /// Without a store everything stays in memory and is embedded again after each restart.
+    /// </summary>
+    public PulseStackKnowledgeBuilder Store(IKnowledgeStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        StoreFactory = _ => store;
+        return this;
+    }
+
+    /// <summary>Saves to a store created from the service provider, for stores that need injected services.</summary>
+    public PulseStackKnowledgeBuilder Store(Func<IServiceProvider, IKnowledgeStore> create)
+    {
+        ArgumentNullException.ThrowIfNull(create);
+
+        StoreFactory = create;
+        return this;
+    }
+
+    /// <summary>
+    /// When the embedding model differs from the one the store was made with, clears the store and embeds
+    /// everything again. Without this, a model change fails with a message, so a costly rebuild is never a surprise.
+    /// </summary>
+    public PulseStackKnowledgeBuilder RebuildWhenModelChanges()
+    {
+        RebuildOnModelChange = true;
         return this;
     }
 
