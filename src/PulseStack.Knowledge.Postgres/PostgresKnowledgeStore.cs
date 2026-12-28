@@ -47,6 +47,7 @@ public sealed class PostgresKnowledgeStore : IKnowledgeStore
 
         var schema = Quote(options.Schema, nameof(options.Schema));
         var prefix = options.TablePrefix;
+        Quote(prefix, nameof(options.TablePrefix));
         _documents = $"{schema}.{Quote(prefix + "_documents", nameof(options.TablePrefix))}";
         _chunks = $"{schema}.{Quote(prefix + "_chunks", nameof(options.TablePrefix))}";
         _meta = $"{schema}.{Quote(prefix + "_meta", nameof(options.TablePrefix))}";
