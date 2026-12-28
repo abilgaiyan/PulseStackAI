@@ -140,14 +140,12 @@ public sealed class PulseStackMcpServerTests
     }
 
     [Fact]
-    public async Task A_callback_that_adds_no_authorization_leaves_the_endpoint_unusable()
+    public async Task A_callback_that_adds_no_authorization_stops_the_application_at_startup()
     {
-        await using var web = await StartAsync(mcp => mcp.Tools<GreetingTools>(), _ => { });
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StartAsync(mcp => mcp.Tools<GreetingTools>(), _ => { }));
 
-        var exception = await Record.ExceptionAsync(() => PostAsync(web.GetTestClient(), ListTools()));
-
-        Assert.NotNull(exception);
-        Assert.Contains("not secured", exception!.ToString());
+        Assert.Contains("not secured", exception.Message);
     }
 
     [Fact]
