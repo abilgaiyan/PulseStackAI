@@ -50,6 +50,19 @@ If the embedding model changes, the saved vectors no longer fit. The application
 
 A store is `IKnowledgeStore`, five small methods that only keep and return rows: `LoadAsync`, `SaveDocumentAsync`, `DeleteDocumentAsync`, `SaveEmbeddingModelAsync` and `ClearAsync`. Searching still runs in memory over what `LoadAsync` returns, so any database can implement it: SQL Server, PostgreSQL, Oracle, a cloud table or blob. Store the vector as a byte array (`float[]` as bytes) or base64 text. `JsonFileKnowledgeStore` is the reference. For a store built from injected services use `Store(provider => new MyStore(...))`.
 
+### PostgreSQL
+
+`PulseStack.Knowledge.Postgres` is the ready example (in the repository, not yet a published package):
+
+```csharp
+.Knowledge("faq", k => k
+    .FromFiles("docs/faq")
+    .Embeddings("OpenAI", "text-embedding-3-small")
+    .Store(new PostgresKnowledgeStore(connectionString)))
+```
+
+It creates three plain tables (`pulsestack_knowledge_documents`, `_chunks`, `_meta`) the first time it is used and needs no extension. Pass `PostgresKnowledgeStoreOptions` to choose the schema and table prefix (give each knowledge its own prefix) or to turn off table creation when your migrations own the schema. Pass an existing `NpgsqlDataSource` instead of a connection string to share the application's pool. Vectors are `bytea`, so for SQL Server use `varbinary(max)` and for Oracle `BLOB` when you write your own.
+
 This suits thousands of chunks. For larger collections a store with native vector search (pgvector, Qdrant) will implement `IKnowledgeIndex` itself in a later package.
 
 ## Choosing the embedding model
