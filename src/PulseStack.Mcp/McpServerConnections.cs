@@ -21,7 +21,7 @@ internal sealed class McpServerConnections : IAsyncDisposable
         return _connections.GetOrAdd(server, _ => new Lazy<McpServerConnection>(() =>
         {
             var client = registration.Options.CustomClient?.Invoke(services) ?? new SdkMcpServerClient(registration.Options);
-            return new McpServerConnection(server, client, registration.Options.MaxResultCharacters);
+            return new McpServerConnection(server, client, registration.Options.ResultLimit);
         })).Value;
     }
 

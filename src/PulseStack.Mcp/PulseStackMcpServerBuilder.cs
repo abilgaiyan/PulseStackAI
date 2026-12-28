@@ -24,7 +24,7 @@ public sealed class PulseStackMcpServerBuilder
 
     internal Func<IServiceProvider, IMcpServerClient>? CustomClient { get; private set; }
 
-    internal int MaxResultCharacters { get; private set; } = 32_768;
+    internal int ResultLimit { get; private set; } = 32_768;
 
     /// <summary>
     /// Starts a program that speaks MCP over its standard input and output, for example
@@ -111,7 +111,7 @@ public sealed class PulseStackMcpServerBuilder
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(characters, 1);
 
-        MaxResultCharacters = characters;
+        ResultLimit = characters;
         return this;
     }
 
