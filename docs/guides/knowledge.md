@@ -2,7 +2,7 @@
 
 `PulseStack.Knowledge` turns documents into passages an agent can use. It implements `IKnowledgeSource`, the contract the agent runtime already understands: before an agent answers, the runtime asks every bound source for passages and adds them to the prompt as reference material.
 
-> Status: in the repository, not yet part of the published package set. A one-line facade (`app.Knowledge(...)`, `agent.Knowledge(...)`) is the next change; this guide shows the building blocks.
+> Status: in the repository, not yet part of the published package set. Embeddings from the provider packages come in a later change; for now you register an `IEmbeddingGenerator<string, Embedding<float>>` yourself.
 
 ```csharp
 IEmbeddingGenerator<string, Embedding<float>> embeddings = /* from a provider */;
@@ -14,6 +14,26 @@ await ingestor.IngestAsync(new KnowledgeDocument("refunds.md", "refunds.md", Fil
 IKnowledgeSource source = new VectorKnowledgeSource("faq", embeddings, index,
     new VectorKnowledgeSourceOptions { TopK = 4 });
 ```
+
+## In an application
+
+```csharp
+services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(embeddings);
+
+services.AddPulseStackApp("Support", app => app
+    .Knowledge("faq", k => k.FromFiles("docs/faq").TopK(4))
+    .Agent("Support", agent => agent
+        .Model("OpenAI", "gpt-4o-mini")
+        .Instructions("Answer from the reference material. Say so when it does not cover the question.")
+        .Knowledge("faq"))
+    .Run("Support"));
+```
+
+`FromFiles(directory, "*.md")` reads files when an agent first needs them, labelling passages with the file's path relative to the directory. `FromText(id, text)` adds a fixed document. `TopK`, `MinScore`, `MaxBytes` and `ChunkSize` tune the search. The documents are embedded once per process and kept in memory.
+
+A missing directory or a missing embedding generator is reported when the knowledge is first set up, with the path or the type to register in the message. A failing agent step never shows its cause (the message may hold secrets), so setup problems are raised before the step runs.
+
+Behind `app.Knowledge` is a general hook, `app.KnowledgeSource(name, provider => IKnowledgeSource)`, so any `IKnowledgeSource` can be used with `agent.Knowledge(name)`.
 
 ## How it works
 

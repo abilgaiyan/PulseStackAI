@@ -1,3 +1,4 @@
+using PulseStack.Abstractions.Knowledge;
 using PulseStack.Core.Tools;
 namespace PulseStack.Agents.Applications;
 
@@ -13,6 +14,7 @@ public sealed class PulseStackAppBuilder
 {
     private readonly List<PulseStackAgentBuilder> _agents = [];
     private readonly List<PulseStackStepSpec> _steps = [];
+    private readonly List<PulseStackKnowledgeSpec> _knowledgeSources = [];
     private readonly Dictionary<string, (string Provider, string Model)> _models = new(StringComparer.OrdinalIgnoreCase);
 
     internal PulseStackAppBuilder(string name)
@@ -41,6 +43,23 @@ public sealed class PulseStackAppBuilder
         if (!_models.TryAdd(name, (provider, model)))
             throw new InvalidOperationException($"Application '{Name}' declares model '{name}' more than once.");
 
+        return this;
+    }
+
+    /// <summary>
+    /// Declares a source of reference material that agents can use with <c>agent.Knowledge(name)</c>. The
+    /// source is created from the service provider the first time an agent needs it. Packages such as
+    /// <c>PulseStack.Knowledge</c> offer ready-made ones.
+    /// </summary>
+    public PulseStackAppBuilder KnowledgeSource(string name, Func<IServiceProvider, IKnowledgeSource> create)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(create);
+
+        if (_knowledgeSources.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"Application '{Name}' declares knowledge '{name}' more than once.");
+
+        _knowledgeSources.Add(new PulseStackKnowledgeSpec(name, create));
         return this;
     }
 
@@ -175,6 +194,19 @@ public sealed class PulseStackAppBuilder
             }
         }
 
+        foreach (var agent in agents)
+        {
+            foreach (var knowledge in agent.KnowledgeNames)
+            {
+                if (!_knowledgeSources.Any(s => string.Equals(s.Name, knowledge, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidOperationException(
+                        $"Agent '{agent.Name}' uses knowledge '{knowledge}', but no such knowledge is declared. " +
+                        $"Declared knowledge: {(_knowledgeSources.Count == 0 ? "none" : string.Join(", ", _knowledgeSources.Select(s => s.Name)))}.");
+                }
+            }
+        }
+
         var known = agents.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var parallelNames = _steps
             .Where(s => s.Name is not null)
@@ -207,7 +239,7 @@ public sealed class PulseStackAppBuilder
             }
         }
 
-        return new PulseStackAppDefinition(Name, ProjectId, PersistPath, agents, _steps.ToArray());
+        return new PulseStackAppDefinition(Name, ProjectId, PersistPath, agents, _steps.ToArray(), _knowledgeSources.ToArray());
     }
 }
 
@@ -222,6 +254,7 @@ public sealed class PulseStackAgentBuilder
     private string? _role;
     private Guid? _id;
     private readonly List<Type> _toolTypes = [];
+    private readonly List<string> _knowledgeNames = [];
 
     internal PulseStackAgentBuilder(string name) => Name = name;
 
@@ -295,6 +328,21 @@ public sealed class PulseStackAgentBuilder
         return this;
     }
 
+    /// <summary>
+    /// Gives the agent reference material from a source declared with <c>app.KnowledgeSource(...)</c>
+    /// (or a package's equivalent). Before the agent answers, the runtime retrieves passages for its
+    /// input and adds them to the prompt.
+    /// </summary>
+    public PulseStackAgentBuilder Knowledge(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        if (!_knowledgeNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+            _knowledgeNames.Add(name);
+
+        return this;
+    }
+
     /// <summary>Pins the identity of the Agent asset.</summary>
     public PulseStackAgentBuilder WithId(Guid id)
     {
@@ -327,7 +375,7 @@ public sealed class PulseStackAgentBuilder
         if (string.IsNullOrWhiteSpace(_instructions))
             throw new InvalidOperationException($"Agent '{Name}' needs instructions. Call Instructions(...).");
 
-        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id, _toolTypes.ToArray());
+        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id, _toolTypes.ToArray(), _knowledgeNames.ToArray());
     }
 }
 
@@ -339,7 +387,10 @@ internal sealed record PulseStackAgentSpec(
     string Goal,
     string Role,
     Guid? Id,
-    IReadOnlyList<Type> ToolTypes);
+    IReadOnlyList<Type> ToolTypes,
+    IReadOnlyList<string> KnowledgeNames);
+
+internal sealed record PulseStackKnowledgeSpec(string Name, Func<IServiceProvider, IKnowledgeSource> Create);
 
 internal sealed record PulseStackStepSpec(
     string? Name,
@@ -353,4 +404,5 @@ internal sealed record PulseStackAppDefinition(
     Guid? ProjectId,
     string? PersistPath,
     IReadOnlyList<PulseStackAgentSpec> Agents,
-    IReadOnlyList<PulseStackStepSpec> Steps);
+    IReadOnlyList<PulseStackStepSpec> Steps,
+    IReadOnlyList<PulseStackKnowledgeSpec> KnowledgeSources);

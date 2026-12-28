@@ -1,3 +1,4 @@
+using PulseStack.Abstractions.Knowledge;
 using PulseStack.Core.Tools;
 using PulseStack.Abstractions.Runtime.Realization.Binding;
 using PulseStack.Abstractions.Assets;
@@ -65,6 +66,7 @@ public static class PulseStackAppServiceCollectionExtensions
             services.AddPulseStackWorkflows();
 
         RegisterTools(services, definition);
+        RegisterKnowledge(services, definition);
 
         // Respect storage the application already composed; otherwise compose it.
         if (!services.Any(d => d.ServiceType == typeof(ISerializedAIAssetStore)))
@@ -96,6 +98,19 @@ public static class PulseStackAppServiceCollectionExtensions
         return services;
     }
 
+    private static void RegisterKnowledge(IServiceCollection services, PulseStackAppDefinition definition)
+    {
+        foreach (var knowledge in definition.KnowledgeSources)
+        {
+            // The runtime finds a source by its name, so the declared name is the one the source reports.
+            services.AddSingleton<IKnowledgeSource>(provider =>
+                new DeclaredKnowledgeSource(knowledge.Name, knowledge.Create(provider)));
+
+            var id = new AssetId(PulseStackIds.Create(definition.Name, "knowledge", knowledge.Name));
+            services.AddSingleton(new KnowledgeBindingRegistration(KnowledgeAssetFactory.ReferenceFor(id), knowledge.Name));
+        }
+    }
+
     private static void RegisterTools(IServiceCollection services, PulseStackAppDefinition definition)
     {
         foreach (var toolType in definition.Agents.SelectMany(a => a.ToolTypes).Distinct())
@@ -111,4 +126,12 @@ public static class PulseStackAppServiceCollectionExtensions
             }
         }
     }
+}
+
+internal sealed class DeclaredKnowledgeSource(string name, IKnowledgeSource inner) : IKnowledgeSource
+{
+    public string Name { get; } = name;
+
+    public Task<KnowledgeResult> RetrieveAsync(KnowledgeQuery query, CancellationToken cancellationToken = default)
+        => inner.RetrieveAsync(query, cancellationToken);
 }
