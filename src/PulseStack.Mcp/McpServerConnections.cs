@@ -5,7 +5,7 @@ namespace PulseStack.Mcp;
 internal sealed record McpServerRegistration(string Name, PulseStackMcpServerBuilder Options);
 
 /// <summary>One connection per declared server, shared by all of its tools.</summary>
-internal sealed class McpServerConnections : IAsyncDisposable
+internal sealed class McpServerConnections : IAsyncDisposable, IDisposable
 {
     private readonly IReadOnlyDictionary<string, McpServerRegistration> _registrations;
     private readonly ConcurrentDictionary<string, Lazy<McpServerConnection>> _connections = new(StringComparer.OrdinalIgnoreCase);
@@ -24,6 +24,9 @@ internal sealed class McpServerConnections : IAsyncDisposable
             return new McpServerConnection(server, client, registration.Options.ResultLimit);
         })).Value;
     }
+
+    // A container disposed with Dispose() (not DisposeAsync()) needs this, or it throws.
+    public void Dispose() => Task.Run(async () => await DisposeAsync().ConfigureAwait(false)).GetAwaiter().GetResult();
 
     public async ValueTask DisposeAsync()
     {
