@@ -128,7 +128,7 @@ public static class PulseStackMcpServerExtensions
 
         // Runs when the endpoint is built, after the callback: a callback that adds no authorization
         // leaves the endpoint unbuildable, so it cannot serve a single request.
-        group.Add(builder =>
+        ((IEndpointConventionBuilder)group).Add(builder =>
         {
             var metadata = builder.Metadata;
             if (!metadata.OfType<IAuthorizeData>().Any() && !metadata.OfType<IAllowAnonymous>().Any())
