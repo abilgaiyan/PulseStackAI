@@ -1,5 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using PulseStack.Abstractions.Embeddings;
 using PulseStack.Agents.Applications;
 
 namespace PulseStack.Knowledge;
@@ -47,10 +48,7 @@ public static class PulseStackKnowledgeExtensions
             foreach (var directory in builder.Directories.Where(d => !Directory.Exists(d)))
                 throw new DirectoryNotFoundException($"Knowledge '{name}' reads files from '{directory}', which does not exist.");
 
-            var embeddings = provider.GetService<IEmbeddingGenerator<string, Embedding<float>>>()
-                ?? throw new InvalidOperationException(
-                    $"Knowledge '{name}' needs an embedding generator. Register an " +
-                    "IEmbeddingGenerator<string, Embedding<float>> in the service collection.");
+            var embeddings = ResolveEmbeddings(name, builder, provider);
 
             return new IngestingKnowledgeSource(
                 name,
@@ -64,5 +62,33 @@ public static class PulseStackKnowledgeExtensions
                 },
                 new ChunkingOptions { MaxChunkCharacters = builder.ChunkCharacters });
         });
+    }
+
+    private static IEmbeddingGenerator<string, Embedding<float>> ResolveEmbeddings(
+        string name,
+        PulseStackKnowledgeBuilder builder,
+        IServiceProvider services)
+    {
+        if (builder.EmbeddingProvider is { } providerName)
+        {
+            var registrations = services.GetServices<EmbeddingGeneratorFactoryRegistration>().ToArray();
+            var registration = registrations.FirstOrDefault(r =>
+                string.Equals(r.Provider, providerName, StringComparison.OrdinalIgnoreCase));
+
+            if (registration is null)
+            {
+                throw new InvalidOperationException(
+                    $"Knowledge '{name}' embeds with provider '{providerName}', which has no embedding support registered. " +
+                    $"Providers with embeddings: {(registrations.Length == 0 ? "none" : string.Join(", ", registrations.Select(r => r.Provider)))}. " +
+                    "Register the provider, for example with UseOpenAI or UseOllama.");
+            }
+
+            return registration.Factory.Create(builder.EmbeddingModel!);
+        }
+
+        return services.GetService<IEmbeddingGenerator<string, Embedding<float>>>()
+            ?? throw new InvalidOperationException(
+                $"Knowledge '{name}' needs an embedding generator. Call Embeddings(provider, model) on it, or register an " +
+                "IEmbeddingGenerator<string, Embedding<float>> in the service collection.");
     }
 }

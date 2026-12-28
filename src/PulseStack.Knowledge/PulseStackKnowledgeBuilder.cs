@@ -17,6 +17,10 @@ public sealed class PulseStackKnowledgeBuilder
 
     internal int ChunkCharacters { get; private set; } = new ChunkingOptions().MaxChunkCharacters;
 
+    internal string? EmbeddingProvider { get; private set; }
+
+    internal string? EmbeddingModel { get; private set; }
+
     internal List<string> Directories { get; } = [];
 
     internal IReadOnlyList<Func<CancellationToken, Task<IReadOnlyList<KnowledgeDocument>>>> Loaders => _loaders;
@@ -64,6 +68,21 @@ public sealed class PulseStackKnowledgeBuilder
 
         var document = new KnowledgeDocument(id, name ?? id, text);
         _loaders.Add(_ => Task.FromResult<IReadOnlyList<KnowledgeDocument>>([document]));
+        return this;
+    }
+
+    /// <summary>
+    /// Embeds with a provider's embedding model, for example <c>Embeddings("OpenAI", "text-embedding-3-small")</c>
+    /// or <c>Embeddings("Ollama", "nomic-embed-text")</c>. The provider must be registered, for example with
+    /// <c>UseOpenAI</c>. Without this, an <c>IEmbeddingGenerator</c> registered in the service collection is used.
+    /// </summary>
+    public PulseStackKnowledgeBuilder Embeddings(string provider, string model)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+
+        EmbeddingProvider = provider;
+        EmbeddingModel = model;
         return this;
     }
 

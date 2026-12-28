@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using PulseStack.Abstractions.Embeddings;
 using PulseStack.Core.DependencyInjection;
 using PulseStack.Providers.Ollama.Factories;
 using PulseStack.Providers.Ollama.Models;
@@ -54,6 +55,13 @@ public static class OllamaServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
                 "Ollama Model is required.")
             .ValidateOnStart();
+
+        if (!services.Any(d => d.ServiceType == typeof(OllamaEmbeddingGeneratorFactory)))
+        {
+            services.AddSingleton<OllamaEmbeddingGeneratorFactory>();
+            services.AddSingleton(provider => new EmbeddingGeneratorFactoryRegistration(
+                "Ollama", provider.GetRequiredService<OllamaEmbeddingGeneratorFactory>()));
+        }
 
         services.AddHttpClient();
         services.TryAddSingleton<OllamaChatClientFactory>();

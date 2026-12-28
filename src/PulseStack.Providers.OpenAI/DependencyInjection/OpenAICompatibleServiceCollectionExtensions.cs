@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using PulseStack.Abstractions.Embeddings;
 using PulseStack.Core.DependencyInjection;
 using PulseStack.Providers.OpenAI.Factories;
 using PulseStack.Providers.OpenAI.Models;
@@ -50,6 +51,12 @@ public static class OpenAICompatibleServiceCollectionExtensions
                     sp.GetRequiredService<IOptionsMonitor<OpenAICompatibleOptions>>())
                     .Create(options.Model);
             });
+
+        services.AddSingleton(provider => new EmbeddingGeneratorFactoryRegistration(
+            providerName,
+            new OpenAICompatibleEmbeddingGeneratorFactory(
+                providerName,
+                provider.GetRequiredService<IOptionsMonitor<OpenAICompatibleOptions>>())));
 
         services.AddOptions<OpenAICompatibleOptions>(providerName)
             .Configure(configure)
