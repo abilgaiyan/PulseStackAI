@@ -2,7 +2,7 @@
 
 `PulseStack.Mcp` lets an agent call tools that run on an [MCP](https://modelcontextprotocol.io) server, such as a file system, a database or a SaaS tool, without writing a wrapper for each one. Each tool appears to the agent as an ordinary PulseStack tool.
 
-> Status: in the repository, not yet part of the published package set. It uses the MCP C# SDK 1.4.
+> Status: in the repository, not yet part of the published package set. It uses the MCP C# SDK 1.2, the newest version that fits the Microsoft.Extensions.AI version the framework is pinned to (10.4); newer SDK releases need a framework-wide package upgrade.
 
 ```csharp
 services.AddPulseStackApp("Files", app => app
