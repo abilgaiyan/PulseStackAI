@@ -2,7 +2,7 @@
 
 `PulseStack.Knowledge` turns documents into passages an agent can use. It implements `IKnowledgeSource`, the contract the agent runtime already understands: before an agent answers, the runtime asks every bound source for passages and adds them to the prompt as reference material.
 
-> Status: in the repository, not yet part of the published package set. Embeddings from the provider packages come in a later change; for now you register an `IEmbeddingGenerator<string, Embedding<float>>` yourself.
+> Status: in the repository, not yet part of the published package set. OpenAI, Ollama and the OpenAI-compatible providers supply embeddings (see "Choosing the embedding model"); other providers can register an `IEmbeddingGenerator<string, Embedding<float>>` themselves.
 
 ```csharp
 IEmbeddingGenerator<string, Embedding<float>> embeddings = /* from a provider */;
@@ -30,6 +30,20 @@ services.AddPulseStackApp("Support", app => app
 ```
 
 `FromFiles(directory, "*.md")` reads files when an agent first needs them, labelling passages with the file's path relative to the directory. `FromText(id, text)` adds a fixed document. `TopK`, `MinScore`, `MaxBytes` and `ChunkSize` tune the search. The documents are embedded once per process and kept in memory.
+
+## Choosing the embedding model
+
+Name the provider and model on the knowledge itself:
+
+```csharp
+services.UseOpenAI(apiKey);
+
+services.AddPulseStackApp("Support", app => app
+    .Knowledge("faq", k => k.FromFiles("docs/faq").Embeddings("OpenAI", "text-embedding-3-small"))
+    ...);
+```
+
+`UseOpenAI`, `UseOllama` (for example `nomic-embed-text`) and `UseOpenAICompatible` register embedding support under their provider name; the match ignores case. Without `Embeddings(...)`, an `IEmbeddingGenerator<string, Embedding<float>>` from the service collection is used. A provider with no embedding support fails at setup with the list of those that have it.
 
 A missing directory or a missing embedding generator is reported when the knowledge is first set up, with the path or the type to register in the message. A failing agent step never shows its cause (the message may hold secrets), so setup problems are raised before the step runs.
 

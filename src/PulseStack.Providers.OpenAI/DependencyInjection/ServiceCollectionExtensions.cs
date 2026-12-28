@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using PulseStack.Abstractions.Embeddings;
 using PulseStack.Core.DependencyInjection;
 using PulseStack.Providers.OpenAI.Factories;
 using PulseStack.Providers.OpenAI.Models;
@@ -52,6 +53,13 @@ public static class ServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
                 "OpenAI Model is required.")
             .ValidateOnStart();
+
+        if (!services.Any(d => d.ServiceType == typeof(OpenAIEmbeddingGeneratorFactory)))
+        {
+            services.AddSingleton<OpenAIEmbeddingGeneratorFactory>();
+            services.AddSingleton(provider => new EmbeddingGeneratorFactoryRegistration(
+                "OpenAI", provider.GetRequiredService<OpenAIEmbeddingGeneratorFactory>()));
+        }
 
         services.TryAddSingleton<OpenAIChatClientFactory>();
         services.TryAddSingleton<OpenAIModelCatalogSource>();
