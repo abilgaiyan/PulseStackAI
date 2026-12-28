@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using PulseStack.Abstractions.Tools;
@@ -92,12 +91,16 @@ public static class PulseStackMcpServerExtensions
     }
 
     /// <summary>
-    /// Maps the MCP endpoint at <paramref name="pattern"/>. The endpoint refuses every request unless the
-    /// returned group is secured with <c>RequireAuthorization(...)</c> (or the server was declared with
-    /// <c>AllowAnonymous()</c>), and refuses browser requests from origins that were not allowed. The host
-    /// must call <c>UseAuthentication()</c> and <c>UseAuthorization()</c>.
+    /// Maps the MCP endpoint at <paramref name="pattern"/>. <paramref name="secure"/> is where you protect it,
+    /// for example <c>group =&gt; group.RequireAuthorization("McpClients")</c>. Without it, and without
+    /// <c>AllowAnonymous()</c> in <c>AddPulseStackMcpServer</c>, mapping fails, so a server is never exposed
+    /// unprotected by accident. Browser requests from origins that were not allowed get 403. The host must
+    /// call <c>UseAuthentication()</c> and <c>UseAuthorization()</c>.
     /// </summary>
-    public static RouteGroupBuilder MapPulseStackMcp(this IEndpointRouteBuilder endpoints, string pattern)
+    public static RouteGroupBuilder MapPulseStackMcp(
+        this IEndpointRouteBuilder endpoints,
+        string pattern,
+        Action<RouteGroupBuilder>? secure = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(pattern);
@@ -105,61 +108,51 @@ public static class PulseStackMcpServerExtensions
         var options = endpoints.ServiceProvider.GetService<PulseStackMcpServerOptions>()
             ?? throw new InvalidOperationException("Call services.AddPulseStackMcpServer(...) before MapPulseStackMcp.");
 
+        if (secure is null && !options.AnonymousAllowed)
+        {
+            throw new InvalidOperationException(
+                "The MCP endpoint must be secured. Pass a callback that protects it, for example " +
+                "MapPulseStackMcp(\"/mcp\", group => group.RequireAuthorization(\"McpClients\")), " +
+                "or call AllowAnonymous() in AddPulseStackMcpServer.");
+        }
+
         // Resolved now so a missing tool or an unsafe one stops the application at startup.
         _ = endpoints.ServiceProvider.GetServices<McpServerTool>().ToArray();
 
         var group = endpoints.MapGroup(pattern);
-        group.MapMcp();
 
         if (options.AnonymousAllowed)
             group.AllowAnonymous();
 
-        // The check wraps each endpoint's delegate after all other conventions have run, so it sees the
-        // authorization metadata the host added to the group afterwards.
-        group.Finally(builder =>
+        secure?.Invoke(group);
+
+        // Runs when the endpoint is built, after the callback: a callback that adds no authorization
+        // leaves the endpoint unbuildable, so it cannot serve a single request.
+        group.Add(builder =>
         {
-            if (builder is not RouteEndpointBuilder route || route.RequestDelegate is not { } inner)
-                throw new InvalidOperationException("The MCP endpoint could not be protected: it has no request delegate.");
-
-            route.RequestDelegate = async context =>
+            var metadata = builder.Metadata;
+            if (!metadata.OfType<IAuthorizeData>().Any() && !metadata.OfType<IAllowAnonymous>().Any())
             {
-                if (!await GateAsync(context, options).ConfigureAwait(false))
-                    return;
-
-                await inner(context).ConfigureAwait(false);
-            };
+                throw new InvalidOperationException(
+                    "The MCP endpoint is not secured: the callback given to MapPulseStackMcp added no authorization. " +
+                    "Use group.RequireAuthorization(...).");
+            }
         });
 
-        return group;
-    }
-
-    private static async Task<bool> GateAsync(HttpContext context, PulseStackMcpServerOptions options)
-    {
-        if (context.Request.Headers.Origin.Count > 0)
+        group.AddEndpointFilter(async ValueTask<object?> (context, next) =>
         {
-            var origin = context.Request.Headers.Origin.ToString().TrimEnd('/');
-            if (!options.Origins.Contains(origin, StringComparer.OrdinalIgnoreCase))
+            var http = context.HttpContext;
+            if (http.Request.Headers.Origin.Count > 0)
             {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await context.Response.WriteAsync("The origin is not allowed.").ConfigureAwait(false);
-                return false;
+                var origin = http.Request.Headers.Origin.ToString().TrimEnd('/');
+                if (!options.Origins.Contains(origin, StringComparer.OrdinalIgnoreCase))
+                    return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "The origin is not allowed.");
             }
-        }
 
-        var metadata = context.GetEndpoint()?.Metadata;
-        var secured = options.AnonymousAllowed
-            || metadata?.GetMetadata<IAuthorizeData>() is not null
-            || metadata?.GetMetadata<IAllowAnonymous>() is not null;
+            return await next(context).ConfigureAwait(false);
+        });
 
-        if (!secured)
-        {
-            context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("PulseStack.AspNetCore").LogError(
-                "The MCP endpoint was called but is not secured. Call RequireAuthorization(...) on the group returned by MapPulseStackMcp, or AllowAnonymous() in AddPulseStackMcpServer.");
-            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            await context.Response.WriteAsync("The endpoint is not secured and is disabled.").ConfigureAwait(false);
-            return false;
-        }
-
-        return true;
+        group.MapMcp();
+        return group;
     }
 }

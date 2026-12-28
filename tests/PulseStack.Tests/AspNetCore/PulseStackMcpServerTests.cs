@@ -92,8 +92,7 @@ public sealed class PulseStackMcpServerTests
         var web = builder.Build();
         web.UseAuthentication();
         web.UseAuthorization();
-        var group = web.MapPulseStackMcp("/mcp");
-        secure?.Invoke(group);
+        web.MapPulseStackMcp("/mcp", secure);
         await web.StartAsync();
         return web;
     }
@@ -133,14 +132,22 @@ public sealed class PulseStackMcpServerTests
         => message.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).Order(StringComparer.Ordinal).ToArray();
 
     [Fact]
-    public async Task An_endpoint_that_was_not_secured_refuses_every_request()
+    public async Task An_endpoint_mapped_without_protection_is_refused_at_startup()
     {
-        await using var web = await StartAsync(mcp => mcp.Tools<GreetingTools>());
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(mcp => mcp.Tools<GreetingTools>()));
 
-        var response = await PostAsync(web.GetTestClient(), ListTools());
+        Assert.Contains("must be secured", exception.Message);
+    }
 
-        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.DoesNotContain("Greet", await response.Content.ReadAsStringAsync());
+    [Fact]
+    public async Task A_callback_that_adds_no_authorization_leaves_the_endpoint_unusable()
+    {
+        await using var web = await StartAsync(mcp => mcp.Tools<GreetingTools>(), _ => { });
+
+        var exception = await Record.ExceptionAsync(() => PostAsync(web.GetTestClient(), ListTools()));
+
+        Assert.NotNull(exception);
+        Assert.Contains("not secured", exception!.ToString());
     }
 
     [Fact]

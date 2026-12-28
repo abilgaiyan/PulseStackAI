@@ -76,13 +76,13 @@ builder.Services.AddAuthorization(o => o.AddPolicy("McpClients", p => p.RequireA
 
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapPulseStackMcp("/mcp").RequireAuthorization("McpClients");
+app.MapPulseStackMcp("/mcp", group => group.RequireAuthorization("McpClients"));
 ```
 
 An MCP endpoint lets a remote program run code, so it is closed unless you open it deliberately:
 
 - **Only what you list is offered.** `Tools<T>()`, `Tool(name)` and `App(name, description)` are the whole menu. Nothing else registered in the application is reachable.
-- **It must be secured.** Without `RequireAuthorization(...)` on the returned group, every request gets a 500 and a log line saying why. `AllowAnonymous()` in the options opts out, on purpose and visibly. The host must call `UseAuthentication()` and `UseAuthorization()`.
+- **It must be secured.** `MapPulseStackMcp` takes a callback that protects the endpoint. Without one, mapping fails at startup; a callback that adds no `RequireAuthorization(...)` leaves the endpoint unable to serve any request. `AllowAnonymous()` in the options opts out, on purpose and visibly. The host must call `UseAuthentication()` and `UseAuthorization()`.
 - **Tools run through the framework's tool authorization.** The caller's claims become the `SecurityContext` your `IToolAuthorizationService` sees (user id from `sub` or the name identifier, tenant from `tenant_id` or `tid`, roles, and scopes from `scope` or `scp`). The default service allows everything, so provide your own to restrict tools per caller.
 - **Tools that change data are refused at startup** (marked `Delete`, destructive or `RequiresConfirmation`) unless you call `AllowDestructiveTools()`, because the caller is a program and nobody is there to confirm.
 - **Browser origins are blocked.** A request with an `Origin` header that is not in `AllowOrigins(...)` gets 403, which stops web pages and DNS-rebinding attacks from reaching a server on a private network. Programs that are not browsers send no `Origin` and are not affected.
