@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using PulseStack.Abstractions.Knowledge;
 using PulseStack.Core.Tools;
 namespace PulseStack.Agents.Applications;
@@ -15,6 +16,7 @@ public sealed class PulseStackAppBuilder
     private readonly List<PulseStackAgentBuilder> _agents = [];
     private readonly List<PulseStackStepSpec> _steps = [];
     private readonly List<PulseStackKnowledgeSpec> _knowledgeSources = [];
+    private readonly List<Action<IServiceCollection, IReadOnlyList<ToolDeclaration>>> _serviceConfigurations = [];
     private readonly Dictionary<string, (string Provider, string Model)> _models = new(StringComparer.OrdinalIgnoreCase);
 
     internal PulseStackAppBuilder(string name)
@@ -60,6 +62,19 @@ public sealed class PulseStackAppBuilder
             throw new InvalidOperationException($"Application '{Name}' declares knowledge '{name}' more than once.");
 
         _knowledgeSources.Add(new PulseStackKnowledgeSpec(name, create));
+        return this;
+    }
+
+    /// <summary>
+    /// Lets a package register the services its declarations need, for example the connection behind
+    /// tools from an MCP server. The callbacks run when the application is added to the service collection
+    /// and receive every external tool that agents declared with <c>agent.ExternalTool(...)</c>.
+    /// </summary>
+    public PulseStackAppBuilder ConfigureServices(Action<IServiceCollection, IReadOnlyList<ToolDeclaration>> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+
+        _serviceConfigurations.Add(configure);
         return this;
     }
 
@@ -194,6 +209,15 @@ public sealed class PulseStackAppBuilder
             }
         }
 
+        foreach (var external in agents.SelectMany(a => a.ExternalTools).DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            if (toolsByName.TryGetValue(external.Name, out var existing))
+            {
+                throw new InvalidOperationException(
+                    $"Application '{Name}' declares a tool named '{external.Name}' on {existing.Name} and as an external tool.");
+            }
+        }
+
         foreach (var agent in agents)
         {
             foreach (var knowledge in agent.KnowledgeNames)
@@ -239,7 +263,7 @@ public sealed class PulseStackAppBuilder
             }
         }
 
-        return new PulseStackAppDefinition(Name, ProjectId, PersistPath, agents, _steps.ToArray(), _knowledgeSources.ToArray());
+        return new PulseStackAppDefinition(Name, ProjectId, PersistPath, agents, _steps.ToArray(), _knowledgeSources.ToArray(), _serviceConfigurations.ToArray());
     }
 }
 
@@ -254,6 +278,7 @@ public sealed class PulseStackAgentBuilder
     private string? _role;
     private Guid? _id;
     private readonly List<Type> _toolTypes = [];
+    private readonly List<ToolDeclaration> _externalTools = [];
     private readonly List<string> _knowledgeNames = [];
 
     internal PulseStackAgentBuilder(string name) => Name = name;
@@ -329,6 +354,23 @@ public sealed class PulseStackAgentBuilder
     }
 
     /// <summary>
+    /// Gives the agent a tool that is not a <c>[Tool]</c> method, such as one from an MCP server. The
+    /// package that offers the tool registers its <c>ITool</c> under the same <paramref name="name"/>
+    /// (with <c>app.ConfigureServices</c>); this declares it to the agent.
+    /// </summary>
+    public PulseStackAgentBuilder ExternalTool(string name, string description, string category = "External")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        ArgumentException.ThrowIfNullOrWhiteSpace(category);
+
+        if (!_externalTools.Any(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)))
+            _externalTools.Add(new ToolDeclaration(name, description, category));
+
+        return this;
+    }
+
+    /// <summary>
     /// Gives the agent reference material from a source declared with <c>app.KnowledgeSource(...)</c>
     /// (or a package's equivalent). Before the agent answers, the runtime retrieves passages for its
     /// input and adds them to the prompt.
@@ -375,7 +417,7 @@ public sealed class PulseStackAgentBuilder
         if (string.IsNullOrWhiteSpace(_instructions))
             throw new InvalidOperationException($"Agent '{Name}' needs instructions. Call Instructions(...).");
 
-        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id, _toolTypes.ToArray(), _knowledgeNames.ToArray());
+        return new PulseStackAgentSpec(Name, _provider, _model, _instructions, _goal ?? _instructions, _role ?? Name, _id, _toolTypes.ToArray(), _knowledgeNames.ToArray(), _externalTools.ToArray());
     }
 }
 
@@ -388,7 +430,8 @@ internal sealed record PulseStackAgentSpec(
     string Role,
     Guid? Id,
     IReadOnlyList<Type> ToolTypes,
-    IReadOnlyList<string> KnowledgeNames);
+    IReadOnlyList<string> KnowledgeNames,
+    IReadOnlyList<ToolDeclaration> ExternalTools);
 
 internal sealed record PulseStackKnowledgeSpec(string Name, Func<IServiceProvider, IKnowledgeSource> Create);
 
@@ -405,4 +448,5 @@ internal sealed record PulseStackAppDefinition(
     string? PersistPath,
     IReadOnlyList<PulseStackAgentSpec> Agents,
     IReadOnlyList<PulseStackStepSpec> Steps,
-    IReadOnlyList<PulseStackKnowledgeSpec> KnowledgeSources);
+    IReadOnlyList<PulseStackKnowledgeSpec> KnowledgeSources,
+    IReadOnlyList<Action<IServiceCollection, IReadOnlyList<ToolDeclaration>>> ServiceConfigurations);

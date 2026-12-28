@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PulseStack.Abstractions\PulseStack.Abstractions.csproj" />
+    <ProjectReference Include="..\PulseStack.Core\PulseStack.Core.csproj" />
+    <ProjectReference Include="..\PulseStack.Agents\PulseStack.Agents.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PulseStack.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Not packable yet: the release scripts pin the exact package set. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

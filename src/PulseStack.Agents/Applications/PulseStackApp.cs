@@ -288,7 +288,7 @@ internal sealed class PulseStackApp : IPulseStackApp
                 .UsePrompt(Reference(prompt));
 
             // Tools are shared by name, like models: one Tool asset however many agents use it.
-            foreach (var tool in spec.ToolTypes.SelectMany(ToolServiceCollectionExtensions.DescribeTools))
+            foreach (var tool in spec.ToolTypes.SelectMany(ToolServiceCollectionExtensions.DescribeTools).Concat(spec.ExternalTools))
             {
                 if (!toolAssets.TryGetValue(tool.Name, out var toolAsset))
                 {

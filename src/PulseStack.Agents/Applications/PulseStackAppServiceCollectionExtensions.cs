@@ -65,6 +65,13 @@ public static class PulseStackAppServiceCollectionExtensions
         if (!services.Any(d => d.ServiceType == typeof(IWorkflowRuntime)))
             services.AddPulseStackWorkflows();
 
+        var externalTools = definition.Agents
+            .SelectMany(a => a.ExternalTools)
+            .DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        foreach (var configureServices in definition.ServiceConfigurations)
+            configureServices(services, externalTools);
+
         RegisterTools(services, definition);
         RegisterKnowledge(services, definition);
 
@@ -124,6 +131,12 @@ public static class PulseStackAppServiceCollectionExtensions
                 var id = new AssetId(PulseStackIds.Create(definition.Name, "tool", tool.Name));
                 services.AddSingleton(new ToolBindingRegistration(ToolAssetFactory.ReferenceFor(id), tool.Name));
             }
+        }
+
+        foreach (var external in definition.Agents.SelectMany(a => a.ExternalTools).DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var id = new AssetId(PulseStackIds.Create(definition.Name, "tool", external.Name));
+            services.AddSingleton(new ToolBindingRegistration(ToolAssetFactory.ReferenceFor(id), external.Name));
         }
     }
 }

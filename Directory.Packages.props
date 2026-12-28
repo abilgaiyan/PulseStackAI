@@ -27,7 +27,8 @@
     <PackageVersion Include="OpenRouter.SDK"                                           Version="1.0.0" />
 
     <!-- ── MCP ──────────────────────────────────────────────────────── -->
-    <PackageVersion Include="ModelContextProtocol"                                     Version="1.2.0"  />
+    <PackageVersion Include="ModelContextProtocol"                                     Version="1.4.2"  />
+    <PackageVersion Include="ModelContextProtocol.Core"                                Version="1.4.2"  />
 
     <!-- ── Database ─────────────────────────────────────────────────── -->
     <PackageVersion Include="Microsoft.Data.SqlClient"                                 Version="6.0.1"  />
