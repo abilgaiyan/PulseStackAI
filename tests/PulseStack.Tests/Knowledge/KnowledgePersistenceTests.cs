@@ -110,7 +110,7 @@ public sealed class KnowledgePersistenceTests : IDisposable
         var result = await second.Ingestor.SyncAsync([Doc("refunds", Refunds + " Contact support.")]);
 
         Assert.Equal(new KnowledgeSyncResult(0, 1, 0, 1), result);
-        Assert.Equal(["refunds"], store.Documents.Keys);
+        Assert.Equal(["refunds"], store.Documents.Keys.ToArray());
         Assert.Equal(1, second.Embedder.Calls);
     }
 
@@ -211,7 +211,7 @@ public sealed class KnowledgePersistenceTests : IDisposable
         var store = new JsonFileKnowledgeStore(Path.Combine(_directory, "nested", "knowledge.json"));
         await store.SaveEmbeddingModelAsync("test/model-a");
 
-        Assert.Equal(["knowledge.json"], Directory.GetFiles(Path.Combine(_directory, "nested")).Select(Path.GetFileName));
+        Assert.Equal(["knowledge.json"], Directory.GetFiles(Path.Combine(_directory, "nested")).Select(Path.GetFileName).ToArray());
     }
 
     // End to end through the application facade.
