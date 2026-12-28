@@ -61,3 +61,31 @@ const response = await fetch("/api/support/stream?text=true", {
 });
 // Read response.body as an event stream; EventSource cannot send a POST body.
 ```
+
+## Serving tools to MCP clients
+
+The same application can be offered to other programs over [MCP](https://modelcontextprotocol.io) (for example an IDE assistant or another agent), over HTTP:
+
+```csharp
+builder.Services.AddPulseStackMcpServer(mcp => mcp
+    .Tools<InvoiceTools>()                                   // the [Tool] methods of this class
+    .App("ask_support", "Answers customer support questions.")); // the whole application as one tool
+
+builder.Services.AddAuthentication(/* your scheme */);
+builder.Services.AddAuthorization(o => o.AddPolicy("McpClients", p => p.RequireAuthenticatedUser()));
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapPulseStackMcp("/mcp", group => group.RequireAuthorization("McpClients"));
+```
+
+An MCP endpoint lets a remote program run code, so it is closed unless you open it deliberately:
+
+- **Only what you list is offered.** `Tools<T>()`, `Tool(name)` and `App(name, description)` are the whole menu. Nothing else registered in the application is reachable.
+- **It must be secured.** `MapPulseStackMcp` takes a callback that protects the endpoint. Without one, mapping fails at startup; a callback that adds no `RequireAuthorization(...)` stops the application when it starts. `AllowAnonymous()` in the options opts out, on purpose and visibly. The host must call `UseAuthentication()` and `UseAuthorization()`.
+- **Tools run through the framework's tool authorization.** The caller's claims become the `SecurityContext` your `IToolAuthorizationService` sees (user id from `sub` or the name identifier, tenant from `tenant_id` or `tid`, roles, and scopes from `scope` or `scp`). The default service allows everything, so provide your own to restrict tools per caller.
+- **Tools that change data are refused at startup** (marked `Delete`, destructive or `RequiresConfirmation`) unless you call `AllowDestructiveTools()`, because the caller is a program and nobody is there to confirm.
+- **Browser origins are blocked.** A request with an `Origin` header that is not in `AllowOrigins(...)` gets 403, which stops web pages and DNS-rebinding attacks from reaching a server on a private network. Programs that are not browsers send no `Origin` and are not affected.
+- The server is stateless: each request stands alone, with no session to hijack.
+
+Add rate limiting and a request size limit with the usual ASP.NET Core middleware on the group. A failing tool reports its own message to the caller; anything unexpected is reported without its message.

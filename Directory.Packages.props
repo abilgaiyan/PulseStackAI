@@ -28,6 +28,7 @@
 
     <!-- ── MCP ──────────────────────────────────────────────────────── -->
     <PackageVersion Include="ModelContextProtocol"                                     Version="1.2.0"  />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore"                          Version="1.2.0"  />
     <PackageVersion Include="ModelContextProtocol.Core"                                Version="1.2.0"  />
 
     <!-- ── Database ─────────────────────────────────────────────────── -->

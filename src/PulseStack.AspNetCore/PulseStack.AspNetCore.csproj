@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
@@ -8,6 +12,10 @@
     <ProjectReference Include="..\PulseStack.Abstractions\PulseStack.Abstractions.csproj" />
     <ProjectReference Include="..\PulseStack.Core\PulseStack.Core.csproj" />
     <ProjectReference Include="..\PulseStack.Agents\PulseStack.Agents.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PulseStack.Tests" />
   </ItemGroup>
 
   <PropertyGroup>
