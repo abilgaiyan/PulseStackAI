@@ -8,6 +8,13 @@ namespace PulseStack.Mcp;
 /// <summary>Reaches an MCP server with the official SDK, connecting the first time it is used.</summary>
 internal sealed class SdkMcpServerClient : IMcpServerClient
 {
+    private static readonly HashSet<string> BasicVariables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "PATH", "PATHEXT", "HOME", "USERPROFILE", "USER", "USERNAME", "LOGNAME", "SHELL", "TMP", "TEMP", "TMPDIR",
+        "LANG", "LC_ALL", "SystemRoot", "SystemDrive", "ComSpec", "windir", "ProgramFiles", "ProgramFiles(x86)",
+        "ProgramData", "APPDATA", "LOCALAPPDATA", "NUMBER_OF_PROCESSORS", "OS", "PROCESSOR_ARCHITECTURE"
+    };
+
     private readonly PulseStackMcpServerBuilder _options;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private McpClient? _client;
@@ -75,8 +82,17 @@ internal sealed class SdkMcpServerClient : IMcpServerClient
     {
         if (_options.Command is { } command)
         {
-            // The program gets the basic system variables and what was added, not the application's secrets.
-            var environment = StdioClientTransportOptions.GetDefaultEnvironmentVariables();
+            // The SDK starts the program with this process's environment and applies these changes on top;
+            // a null value removes a variable. So every variable outside a short list of basic system ones
+            // is removed, and then the ones added with Env are set: the application's keys stay private.
+            var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            {
+                var variable = (string)entry.Key;
+                if (!BasicVariables.Contains(variable))
+                    environment[variable] = null;
+            }
+
             foreach (var (name, value) in _options.Environment)
                 environment[name] = value;
 
@@ -86,7 +102,6 @@ internal sealed class SdkMcpServerClient : IMcpServerClient
                 Command = command,
                 Arguments = _options.Arguments,
                 WorkingDirectory = _options.WorkingDirectoryPath,
-                InheritEnvironmentVariables = false,
                 EnvironmentVariables = environment
             });
         }
