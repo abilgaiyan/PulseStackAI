@@ -15,7 +15,11 @@ $packageIds = @(
     "PulseStack.Providers.Ollama",
     "PulseStack.Providers.Gemini",
     "PulseStack.Providers.Groq",
-    "PulseStack.Providers.OpenRouter"
+    "PulseStack.Providers.OpenRouter",
+    "PulseStack.Knowledge",
+    "PulseStack.Knowledge.Postgres",
+    "PulseStack.Mcp",
+    "PulseStack.AspNetCore"
 )
 
 $sourceCommit = "0123456789abcdef0123456789abcdef01234567"
@@ -203,8 +207,8 @@ function Invoke-AdmissionCase {
                 throw "$Id $Name expected PASS but failed: $($failure.Exception.Message)"
             }
 
-            if ($null -eq $result -or @($result.Packages).Count -ne 10) {
-                throw "$Id $Name did not return the complete admitted ten-package set."
+            if ($null -eq $result -or @($result.Packages).Count -ne 14) {
+                throw "$Id $Name did not return the complete admitted fourteen-package set."
             }
         }
         else {
@@ -237,7 +241,7 @@ $cases = @(
     @{ Id="A05"; Name="tagName does not match packageVersion"; Pass=$false; Arrange={ param($f) $m=Read-FixtureManifest $f; $m.releaseAuthority.tagName="v9.9.9"; Save-FixtureManifest $f $m } },
     @{ Id="A06"; Name="non-Release configuration"; Pass=$false; Arrange={ param($f) $m=Read-FixtureManifest $f; $m.configuration="Debug"; Save-FixtureManifest $f $m } },
     @{ Id="A07"; Name="malformed sourceCommit"; Pass=$false; Arrange={ param($f) $m=Read-FixtureManifest $f; $m.sourceCommit="ABC123"; Save-FixtureManifest $f $m } },
-    @{ Id="A08"; Name="package count is not ten"; Pass=$false; Arrange={ param($f) $m=Read-FixtureManifest $f; $m.packages=@($m.packages | Select-Object -First 9); Save-FixtureManifest $f $m } },
+    @{ Id="A08"; Name="package count is not fourteen"; Pass=$false; Arrange={ param($f) $m=Read-FixtureManifest $f; $m.packages=@($m.packages | Select-Object -First 9); Save-FixtureManifest $f $m } },
     @{ Id="A09"; Name="wrong package order"; Pass=$false; Arrange={ param($f) $m=Read-FixtureManifest $f; $x=$m.packages[0]; $m.packages[0]=$m.packages[1]; $m.packages[1]=$x; Save-FixtureManifest $f $m } },
     @{ Id="A10"; Name="unexpected package ID"; Pass=$false; Arrange={ param($f) $m=Read-FixtureManifest $f; $m.packages[0].id="PulseStack.Unexpected"; Save-FixtureManifest $f $m } },
     @{ Id="A11"; Name="package version differs from manifest"; Pass=$false; Arrange={ param($f) $m=Read-FixtureManifest $f; $m.packages[0].version="9.9.9"; Save-FixtureManifest $f $m } },

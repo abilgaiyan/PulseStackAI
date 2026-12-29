@@ -18,7 +18,11 @@ $ExpectedPackageIds = @(
     "PulseStack.Providers.Ollama",
     "PulseStack.Providers.Gemini",
     "PulseStack.Providers.Groq",
-    "PulseStack.Providers.OpenRouter"
+    "PulseStack.Providers.OpenRouter",
+    "PulseStack.Knowledge",
+    "PulseStack.Knowledge.Postgres",
+    "PulseStack.Mcp",
+    "PulseStack.AspNetCore"
 )
 
 function Invoke-Checked {

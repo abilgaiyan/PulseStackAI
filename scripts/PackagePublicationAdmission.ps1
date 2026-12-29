@@ -10,7 +10,11 @@ $script:PulseStackReleasePackageIds = @(
     "PulseStack.Providers.Ollama",
     "PulseStack.Providers.Gemini",
     "PulseStack.Providers.Groq",
-    "PulseStack.Providers.OpenRouter"
+    "PulseStack.Providers.OpenRouter",
+    "PulseStack.Knowledge",
+    "PulseStack.Knowledge.Postgres",
+    "PulseStack.Mcp",
+    "PulseStack.AspNetCore"
 )
 
 $script:PulseStackRepositoryUrl = "https://github.com/abilgaiyan/PulseStackAI"
