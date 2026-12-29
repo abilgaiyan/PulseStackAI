@@ -14,7 +14,11 @@ $packageIds = @(
     "PulseStack.Providers.Ollama",
     "PulseStack.Providers.Gemini",
     "PulseStack.Providers.Groq",
-    "PulseStack.Providers.OpenRouter"
+    "PulseStack.Providers.OpenRouter",
+    "PulseStack.Knowledge",
+    "PulseStack.Knowledge.Postgres",
+    "PulseStack.Mcp",
+    "PulseStack.AspNetCore"
 )
 $version = "1.0.4-conformance.1"
 $serviceIndex = "https://unit.test/v3/index.json"
@@ -152,10 +156,10 @@ function Invoke-Operation {
 
 $results=@()
 
-$results += Invoke-Case "M01" "ten accepted outcomes complete" {
+$results += Invoke-Case "M01" "all accepted outcomes complete" {
     $r=Invoke-Operation
     Assert-Equal "Complete" $r.Result.operationConclusion "Conclusion."
-    Assert-Equal 10 $r.Result.knownAcceptedCount "Accepted count."
+    Assert-Equal 14 $r.Result.knownAcceptedCount "Accepted count."
     Assert-Equal "Terminal" $r.Result.ledgerState "Ledger state."
 }
 $results += Invoke-Case "M02" "first rejection stops" {
@@ -219,7 +223,7 @@ $results += Invoke-Case "M11" "exact admitted package path reaches transport" {
 }
 $results += Invoke-Case "M12" "mutation order preserves admitted order" {
     $admitted=New-AdmittedSet; $calls=[System.Collections.Generic.List[object]]::new(); $null=Invoke-Operation -Admitted $admitted -Preflight (New-Preflight -Admitted $admitted) -PublishRequest (New-PublishTransport -Calls $calls)
-    for($i=0;$i -lt 10;$i++){Assert-Equal $admitted.Packages[$i].FilePath $calls[$i].FilePath "Order $i."}
+    for($i=0;$i -lt 14;$i++){Assert-Equal $admitted.Packages[$i].FilePath $calls[$i].FilePath "Order $i."}
 }
 $results += Invoke-Case "M13" "secret absent from durable evidence" {
     $r=Invoke-Operation; $json=Get-Content -LiteralPath $r.LedgerPath -Raw
@@ -249,7 +253,7 @@ $results += Invoke-Case "M18" "first Attempting persistence failure terminalizes
     $root=New-TempEvidenceRoot; $writes=[pscustomobject]@{Count=0}; $puts=[System.Collections.Generic.List[object]]::new(); $writerCore=${function:Write-AtomicPublicationLedger}
     $writer={param($ledger,$path) $writes.Count++; if($writes.Count -eq 2){throw "simulated Attempting persistence failure"}; & $writerCore $ledger $path}.GetNewClosure()
     $r=Invoke-Operation -EvidenceRoot $root -WriteLedger $writer -PublishRequest (New-PublishTransport -Calls $puts)
-    Assert-Equal 0 $puts.Count "Transport must not run."; Assert-Equal 3 $writes.Count "Expected initial, failed Attempting, and terminal writes."; Assert-Equal "Terminal" $r.Result.ledgerState "Ledger state."; Assert-Equal "NotStarted" $r.Result.operationConclusion "Conclusion."; Assert-Equal 0 $r.Result.knownAcceptedCount "Accepted count."; Assert-Equal 0 $r.Result.knownRejectedCount "Rejected count."; Assert-Equal 0 $r.Result.indeterminateCount "Indeterminate count."; Assert-Equal 10 $r.Result.notAttemptedCount "NotAttempted count."; Assert-Equal "NotAttempted" $r.Result.packages[0].mutationState "First package state."
+    Assert-Equal 0 $puts.Count "Transport must not run."; Assert-Equal 3 $writes.Count "Expected initial, failed Attempting, and terminal writes."; Assert-Equal "Terminal" $r.Result.ledgerState "Ledger state."; Assert-Equal "NotStarted" $r.Result.operationConclusion "Conclusion."; Assert-Equal 0 $r.Result.knownAcceptedCount "Accepted count."; Assert-Equal 0 $r.Result.knownRejectedCount "Rejected count."; Assert-Equal 0 $r.Result.indeterminateCount "Indeterminate count."; Assert-Equal 14 $r.Result.notAttemptedCount "NotAttempted count."; Assert-Equal "NotAttempted" $r.Result.packages[0].mutationState "First package state."
 }
 $results += Invoke-Case "M19" "outcome persistence failure leaves Attempting authoritative" {
     $root=New-TempEvidenceRoot; $writes=[pscustomobject]@{Count=0}; $writerCore=${function:Write-AtomicPublicationLedger}
@@ -263,7 +267,7 @@ $results += Invoke-Case "M20" "terminal operation id cannot be reopened" {
 $results += Invoke-Case "M21" "equivalent registry URI normalization is accepted" {
     $admitted=New-AdmittedSet; $preflight=New-Preflight -Admitted $admitted -Registry "HTTPS://UNIT.TEST:443/v3/index.json"; $calls=[System.Collections.Generic.List[object]]::new()
     $r=Invoke-Operation -Admitted $admitted -Preflight $preflight -PublishRequest (New-PublishTransport -Calls $calls)
-    Assert-Equal "Complete" $r.Result.operationConclusion "Conclusion."; Assert-Equal 10 $calls.Count "Transport count."
+    Assert-Equal "Complete" $r.Result.operationConclusion "Conclusion."; Assert-Equal 14 $calls.Count "Transport count."
 }
 $results += Invoke-Case "M22" "registry mismatch rejects before mutation-side activity" {
     $admitted=New-AdmittedSet; $preflight=New-Preflight -Admitted $admitted -Registry "https://other.unit.test/v3/index.json"; $events=[System.Collections.Generic.List[string]]::new(); $puts=[System.Collections.Generic.List[object]]::new(); $root=New-TempEvidenceRoot; $failed=$false

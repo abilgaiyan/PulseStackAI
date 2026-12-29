@@ -14,7 +14,11 @@ $packageIds = @(
     "PulseStack.Providers.Ollama",
     "PulseStack.Providers.Gemini",
     "PulseStack.Providers.Groq",
-    "PulseStack.Providers.OpenRouter"
+    "PulseStack.Providers.OpenRouter",
+    "PulseStack.Knowledge",
+    "PulseStack.Knowledge.Postgres",
+    "PulseStack.Mcp",
+    "PulseStack.AspNetCore"
 )
 $version = "1.0.4-conformance.1"
 $serviceIndex = "https://unit.test/v3/index.json"
@@ -88,7 +92,7 @@ $results = @()
 $results += Invoke-Case "P01" "all 404 produces AllAbsent" {
     $r=Invoke-NuGetRegistryPreflight -AdmittedPackageSet (New-AdmittedSet) -Request (New-FakeTransport) -ServiceIndexUri $serviceIndex
     Assert-Equal "AllAbsent" $r.State "Aggregate state."
-    Assert-True (@($r.Packages | Where-Object State -eq "Absent").Count -eq 10) "Expected ten Absent observations."
+    Assert-True (@($r.Packages | Where-Object State -eq "Absent").Count -eq 14) "Expected fourteen Absent observations."
 }
 
 $results += Invoke-Case "P02" "all 200 produces AllPresent" {
@@ -106,7 +110,7 @@ $results += Invoke-Case "P04" "timeout is Indeterminate and observation continue
     $r=Invoke-NuGetRegistryPreflight -AdmittedPackageSet (New-AdmittedSet) -Request (New-FakeTransport -ThrowAt @(2) -Requests $requests) -ServiceIndexUri $serviceIndex
     Assert-Equal "Indeterminate" $r.State "Aggregate state."
     Assert-Equal "TransportFailure" $r.Packages[2].Diagnostic.Code "Diagnostic."
-    Assert-True ($r.Packages.Count -eq 10 -and $requests.Count -eq 11) "All ten packages must still be observed."
+    Assert-True ($r.Packages.Count -eq 14 -and $requests.Count -eq 15) "All fourteen packages must still be observed."
 }
 
 $results += Invoke-Case "P05" "429 is Indeterminate RateLimited" {
@@ -176,7 +180,7 @@ $results += Invoke-Case "P13" "discovered PackageBaseAddress drives requests" {
 $results += Invoke-Case "P14" "operation owns read-only HTTP method policy" {
     $requests=[System.Collections.Generic.List[object]]::new()
     $null=Invoke-NuGetRegistryPreflight -AdmittedPackageSet (New-AdmittedSet) -Request (New-FakeTransport -Requests $requests) -ServiceIndexUri $serviceIndex
-    Assert-True ($requests.Count -eq 11) "Expected one discovery and ten package requests."
+    Assert-True ($requests.Count -eq 15) "Expected one discovery and fourteen package requests."
     Assert-Equal "GET" $requests[0].Method "Discovery method."
     foreach($request in @($requests | Select-Object -Skip 1)){ Assert-Equal "HEAD" $request.Method "Package observation method." }
     Assert-True (@($requests | Where-Object { $_.Method -notin @("GET","HEAD") }).Count -eq 0) "Mutation-capable method was issued."

@@ -62,7 +62,7 @@ Package **production** and package **publication** are separate operations.
 
 ## Current package set
 
-The current package-production boundary contains exactly ten packable projects:
+The current package-production boundary contains exactly fourteen packable projects:
 
 ```text
 PulseStack.Abstractions
@@ -75,13 +75,17 @@ PulseStack.Providers.Ollama
 PulseStack.Providers.Gemini
 PulseStack.Providers.Groq
 PulseStack.Providers.OpenRouter
+PulseStack.Knowledge
+PulseStack.Knowledge.Postgres
+PulseStack.Mcp
+PulseStack.AspNetCore
 ```
 
 `PulseStack.Tests` and `PulseStack.Showcase` are explicitly non-packable.
 
 The current production projects target `net10.0`.
 
-This ten-package set is the present development/distribution boundary. It is not a declaration that the taxonomy can never change.
+This fourteen-package set is the present development/distribution boundary. It is not a declaration that the taxonomy can never change.
 
 ## Development package identity
 

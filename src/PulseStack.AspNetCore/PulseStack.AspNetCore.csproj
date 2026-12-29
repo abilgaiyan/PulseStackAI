@@ -22,11 +22,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <!--
-      Not packable yet: the release scripts pin the exact package set. Making this a published
-      package is a deliberate, separate change.
-    -->
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
 </Project>
