@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PulseStack.AspNetCore\PulseStack.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\PulseStack.Knowledge\PulseStack.Knowledge.csproj" />
+    <ProjectReference Include="..\..\src\PulseStack.Providers.OpenAI\PulseStack.Providers.OpenAI.csproj" />
+    <ProjectReference Include="..\..\src\PulseStack.Core\PulseStack.Core.csproj" />
+    <ProjectReference Include="..\..\src\PulseStack.Agents\PulseStack.Agents.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="faq\*.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
