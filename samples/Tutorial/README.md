@@ -1,0 +1,27 @@
+# Tutorial code
+
+The code for the video tutorial series, one folder per episode. Each episode is a complete console project.
+
+| Episode | Folder | Needs |
+|---|---|---|
+| 1. Hello, AI in .NET | `Episode01` | nothing (offline) |
+| 2. A real model, and switching provider | `Episode02` | a free Groq key in `GROQ_API_KEY` |
+
+Windows PowerShell:
+
+```powershell
+dotnet run --project samples/Tutorial/Episode01
+
+$env:GROQ_API_KEY = "your-key"
+dotnet run --project samples/Tutorial/Episode02
+```
+
+macOS and Linux:
+
+```bash
+dotnet run --project samples/Tutorial/Episode01
+
+GROQ_API_KEY=your-key dotnet run --project samples/Tutorial/Episode02
+```
+
+Episode 1 prints a fixed sentence on purpose: the model is a scripted one, so it works without a key and is repeatable in tests. Episode 2 needs network access and has not been run against a live Groq key yet.
