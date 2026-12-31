@@ -2,14 +2,13 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.AI;
 using PulseStack.Agents.Applications;
 using PulseStack.AspNetCore;
-using PulseStack.Core.Testing;
 using PulseStack.Knowledge;
 using PulseStack.Providers.OpenAI.DependencyInjection;
 using PulseStack.Support.Web;
 
 // A customer-support assistant that answers from the files in ./faq, as a web API and as an MCP server.
 //
-//   dotnet run                                  offline: scripted model, no API key, for trying the wiring
+//   dotnet run                                  offline: no API key, returns the matching FAQ text
 //   OPENAI_API_KEY=... dotnet run               real model, real embeddings
 //   SUPPORT_MCP_KEY=secret dotnet run           also serves the assistant to MCP clients on /mcp
 //
@@ -30,9 +29,7 @@ if (online)
     builder.Services.UseOpenAI(openAiKey!);
 else
 {
-    builder.Services.UseScriptedModel("offline", () => new ScriptedChatClient([
-        "This is the offline sample model. Set OPENAI_API_KEY to get real answers from the FAQ."
-    ]));
+    OfflineFaqModel.Register(builder.Services);
     builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(new OfflineEmbeddings());
 }
 
@@ -48,7 +45,7 @@ builder.Services.AddPulseStackApp("Support", app => app
             k.Embeddings("OpenAI", "text-embedding-3-small");
     })
     .Agent("Support", agent => agent
-        .Model(online ? "OpenAI" : "Scripted", online ? "gpt-4o-mini" : "offline")
+        .Model(online ? "OpenAI" : OfflineFaqModel.Provider, online ? "gpt-4o-mini" : OfflineFaqModel.Model)
         .Instructions("You are a customer support assistant. Answer only from the reference material. " +
                       "If it does not contain the answer, say you do not know and suggest contacting support.")
         .Knowledge("faq"))
