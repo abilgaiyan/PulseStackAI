@@ -8,6 +8,7 @@ The code for the video tutorial series, one folder per episode. Each episode is 
 | 2. A real model, and switching provider | `Episode02` | a free Groq key in `GROQ_API_KEY` |
 | 3. Tools: let the agent look things up | `Episode03` | nothing offline; or `GROQ_API_KEY` for a real model |
 | 4. Workflows: steps and branches | `Episode04` | nothing offline (rule-based stand-in model); or `GROQ_API_KEY` |
+| 5. Knowledge: answer from your documents | `Episode05` | nothing offline (word-matching stand-in); or `OPENAI_API_KEY` for real embeddings and answers |
 
 Windows PowerShell:
 
