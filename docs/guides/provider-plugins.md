@@ -73,3 +73,19 @@ services.UseOpenAICompatible("LMStudio", builder.Configuration.GetSection("Pulse
 ```
 
 Provider options are validated when the host starts (`ValidateOnStart`), so a missing API key or endpoint fails at startup instead of on the first model call. Applications that do not use the generic host can call `provider.GetRequiredService<IStartupValidator>().Validate()` themselves. Collection properties such as `AvailableModels` may not bind from configuration; set them in code.
+
+## Claude (Anthropic)
+
+`PulseStack.Providers.Claude` connects to the Claude API through Anthropic's official C# SDK:
+
+```csharp
+services.UseClaude(apiKey);                                   // default model: claude-sonnet-5-5
+services.UseClaude(options => { options.ApiKey = key; options.Model = "claude-haiku-5-5"; });
+
+services.AddPulseStackApp("support", app => app
+    .Model("assistant", "Claude", "claude-sonnet-5-5")
+    .Agent("Helper", a => a.Model("assistant").Instructions("Answer briefly."))
+    .Run("Helper"));
+```
+
+The provider name is `Claude`. `BaseUrl` is optional and points the client at a gateway or proxy. The model id you name in `Model(...)` must be one the provider lists: its configured `Model`, its `AvailableModels`, or a named model added with `options.AddModel(...)`. The package is not part of the published package set yet.

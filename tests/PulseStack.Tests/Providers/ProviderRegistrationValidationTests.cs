@@ -11,6 +11,8 @@ using PulseStack.Providers.Groq.DependencyInjection;
 using PulseStack.Providers.Groq.Options;
 using PulseStack.Providers.Ollama.DependencyInjection;
 using PulseStack.Providers.Ollama.Options;
+using PulseStack.Providers.Claude.DependencyInjection;
+using PulseStack.Providers.Claude.Options;
 using PulseStack.Providers.Gemini.DependencyInjection;
 using PulseStack.Providers.Gemini.Options;
 using PulseStack.Providers.OpenRouter.DependencyInjection;
@@ -28,6 +30,7 @@ public sealed class ProviderRegistrationValidationTests
     [InlineData("Ollama")]
     [InlineData("Gemini")]
     [InlineData("OpenRouter")]
+    [InlineData("Claude")]
     public void Invalid_options_fail_on_resolution(string name)
     {
         var services = new ServiceCollection();
@@ -43,6 +46,7 @@ public sealed class ProviderRegistrationValidationTests
     [InlineData("Ollama")]
     [InlineData("Gemini")]
     [InlineData("OpenRouter")]
+    [InlineData("Claude")]
     public void Repeated_registration_resolves_one_factory(string name)
     {
         var services = new ServiceCollection();
@@ -67,6 +71,7 @@ public sealed class ProviderRegistrationValidationTests
             case "Ollama": services.UseOllama(o => { o.Model = valid ? "model" : " ";  }); break;
             case "Gemini": services.UseGemini(o => { o.ApiKey = valid ? "offline" : " ";  }); break;
             case "OpenRouter": services.UseOpenRouter(o => { o.ApiKey = valid ? "offline" : " ";  }); break;
+            case "Claude": services.UseClaude(o => { o.ApiKey = valid ? "offline" : " ";  }); break;
             default: throw new ArgumentException("Unknown provider.", nameof(name));
         }
     }
@@ -81,6 +86,7 @@ public sealed class ProviderRegistrationValidationTests
             case "Ollama": _ = provider.GetRequiredService<IOptions<OllamaOptions>>().Value; break;
             case "Gemini": _ = provider.GetRequiredService<IOptions<GeminiOptions>>().Value; break;
             case "OpenRouter": _ = provider.GetRequiredService<IOptions<OpenRouterOptions>>().Value; break;
+            case "Claude": _ = provider.GetRequiredService<IOptions<ClaudeOptions>>().Value; break;
             default: throw new ArgumentException("Unknown provider.", nameof(name));
         }
     }
