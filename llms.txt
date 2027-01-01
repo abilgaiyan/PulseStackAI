@@ -11,7 +11,7 @@ Do NOT generate calls to legacy `Workflow.Create(...)` builders; use `DurableWor
 - `PulseStack.Core` — Asset factories, canonical serialization, file/in-memory storage & catalog, graph loading, realization, provider plugin registration, and `PulseStack.Core.Testing`.
 - `PulseStack.Agents` — `AgentRuntime`, pipelines, observability observers, costing, `IApplicationPreparer`, `IApplicationInvoker`, and `IApplicationOperation`.
 - `PulseStack.Tools` — Built-in `ITool` implementations (`HttpTool`, `CalculatorTool`, `DateTimeTool`).
-- Providers — `PulseStack.Providers.OpenAI`, `AzureOpenAI`, `Gemini`, `Groq`, `Ollama`, `OpenRouter`.
+- Providers — `PulseStack.Providers.OpenAI`, `AzureOpenAI`, `Gemini`, `Groq`, `Ollama`, `OpenRouter`, `Claude`.
 - `PulseStack.AspNetCore` — `MapPulseStackApp` (run/stream/health endpoints) and `MapPulseStackMcp` (serve tools to MCP clients, secure by default).
 - `PulseStack.Knowledge` — chunking, embeddings, `app.Knowledge(...)` with a saved index (`IKnowledgeStore`, `JsonFileKnowledgeStore`); `PulseStack.Knowledge.Postgres` stores it in PostgreSQL.
 - `PulseStack.Mcp` — `app.McpServer(...)` and `agent.McpTools(...)` to use tools from MCP servers.

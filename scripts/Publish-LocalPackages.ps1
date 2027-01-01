@@ -24,7 +24,8 @@ $ExpectedPackageIds = @(
     "PulseStack.Knowledge",
     "PulseStack.Knowledge.Postgres",
     "PulseStack.Mcp",
-    "PulseStack.AspNetCore"
+    "PulseStack.AspNetCore",
+    "PulseStack.Providers.Claude"
 )
 
 function Get-CanonicalSha256 {

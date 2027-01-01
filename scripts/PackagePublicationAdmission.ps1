@@ -14,7 +14,8 @@ $script:PulseStackReleasePackageIds = @(
     "PulseStack.Knowledge",
     "PulseStack.Knowledge.Postgres",
     "PulseStack.Mcp",
-    "PulseStack.AspNetCore"
+    "PulseStack.AspNetCore",
+    "PulseStack.Providers.Claude"
 )
 
 $script:PulseStackRepositoryUrl = "https://github.com/abilgaiyan/PulseStackAI"

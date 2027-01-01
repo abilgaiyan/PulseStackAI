@@ -62,7 +62,7 @@ Package **production** and package **publication** are separate operations.
 
 ## Current package set
 
-The current package-production boundary contains exactly fourteen packable projects:
+The current package-production boundary contains exactly fifteen packable projects:
 
 ```text
 PulseStack.Abstractions
@@ -79,13 +79,14 @@ PulseStack.Knowledge
 PulseStack.Knowledge.Postgres
 PulseStack.Mcp
 PulseStack.AspNetCore
+PulseStack.Providers.Claude
 ```
 
 `PulseStack.Tests` and `PulseStack.Showcase` are explicitly non-packable.
 
 The current production projects target `net10.0`.
 
-This fourteen-package set is the present development/distribution boundary. It is not a declaration that the taxonomy can never change.
+This fifteen-package set is the present development/distribution boundary. It is not a declaration that the taxonomy can never change.
 
 ## Development package identity
 
@@ -210,7 +211,7 @@ The pack operation therefore consumes the successful Release build rather than r
 
 Package production does not stop after `dotnet pack`.
 
-The script requires the staging directory to contain exactly the expected fourteen `.nupkg` files. For every expected package it verifies:
+The script requires the staging directory to contain exactly the expected fifteen `.nupkg` files. For every expected package it verifies:
 
 - the exact expected file name;
 - package ID;
@@ -298,8 +299,8 @@ Among other checks, it requires:
 
 - a lowercase full 40-character `sourceCommit`;
 - `Release` configuration;
-- exactly fourteen manifest package entries;
-- exactly fourteen source `.nupkg` files beside the manifest;
+- exactly fifteen manifest package entries;
+- exactly fifteen source `.nupkg` files beside the manifest;
 - the expected package IDs in the expected package-set order;
 - each manifest package version to equal the manifest `packageVersion`;
 - each exact manifest file name to exist;
@@ -379,7 +380,7 @@ For an application using the current Core, Agent, and OpenRouter surfaces, that 
 
 Use the **same exact development version** for the directly referenced PulseStackAI package set.
 
-Do not mechanically reference all fourteen framework packages. PulseStackAI's project relationships produce package dependency relationships, so dependencies of the packages you select can resolve transitively through NuGet.
+Do not mechanically reference all fifteen framework packages. PulseStackAI's project relationships produce package dependency relationships, so dependencies of the packages you select can resolve transitively through NuGet.
 
 For example, the current source relationships include:
 
