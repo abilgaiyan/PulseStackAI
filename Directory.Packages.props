@@ -9,10 +9,10 @@
   <ItemGroup>
 
     <!-- ── Microsoft.Extensions.AI ──────────────────────────────────── -->
-    <PackageVersion Include="Microsoft.Extensions.AI"                                  Version="10.4.1" />
-    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions"                     Version="10.4.1" />
-    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI"                           Version="10.4.1" />
-    <!--<PackageVersion Include="Microsoft.Extensions.AI.AzureAIInference"                 Version="10.4.1" />-->
+    <PackageVersion Include="Microsoft.Extensions.AI"                                  Version="10.5.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions"                     Version="10.5.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI"                           Version="10.5.1" />
+    <!--<PackageVersion Include="Microsoft.Extensions.AI.AzureAIInference"                 Version="10.5.1" />-->
      <PackageVersion Include="Microsoft.Playwright"                                     Version="1.59.0" />
 
     <!-- ── LLM Provider SDKs ────────────────────────────────────────── -->
