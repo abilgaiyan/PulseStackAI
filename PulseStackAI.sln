@@ -55,6 +55,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PulseStack.Tutorial.Episode
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PulseStack.Tutorial.Episode05", "samples\Tutorial\Episode05\PulseStack.Tutorial.Episode05.csproj", "{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C07}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PulseStack.Tutorial.Episode06", "samples\Tutorial\Episode06\PulseStack.Tutorial.Episode06.csproj", "{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -353,6 +355,18 @@ Global
 		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C07}.Release|x64.Build.0 = Release|Any CPU
 		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C07}.Release|x86.ActiveCfg = Release|Any CPU
 		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C07}.Release|x86.Build.0 = Release|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Debug|x64.Build.0 = Debug|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Debug|x86.Build.0 = Debug|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Release|x64.ActiveCfg = Release|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Release|x64.Build.0 = Release|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Release|x86.ActiveCfg = Release|Any CPU
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionStep = FALSE
@@ -382,5 +396,6 @@ Global
 		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C06} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C04} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C07} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
+		{A1D3F5B7-2C4E-4A60-9B81-3E5D7F9A1C08} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 	EndGlobalSection
 EndGlobal
