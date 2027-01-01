@@ -27,9 +27,9 @@ public sealed class ClaudeChatClientFactory : IChatClientFactory
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentException.ThrowIfNullOrWhiteSpace(_options.ApiKey);
 
-        var client = new AnthropicClient { ApiKey = _options.ApiKey };
-        if (!string.IsNullOrWhiteSpace(_options.BaseUrl))
-            client.BaseUrl = _options.BaseUrl;
+        var client = string.IsNullOrWhiteSpace(_options.BaseUrl)
+            ? new AnthropicClient { ApiKey = _options.ApiKey }
+            : new AnthropicClient { ApiKey = _options.ApiKey, BaseUrl = _options.BaseUrl };
 
         var builder = client.AsIChatClient(model).AsBuilder();
 
