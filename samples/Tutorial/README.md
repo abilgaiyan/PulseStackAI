@@ -11,6 +11,16 @@ The code for the video tutorial series, one folder per episode. Each episode is 
 | 5. Knowledge: answer from your documents | `Episode05` | nothing offline (word-matching stand-in); or `OPENAI_API_KEY` for real embeddings and answers |
 | 6. Save the index (file or PostgreSQL) | `Episode06` | nothing offline; `OPENAI_API_KEY` for real embeddings; `PULSESTACK_POSTGRES` (a connection string) to save in PostgreSQL |
 
+## Status
+
+Every episode is compiled by CI. None has been confirmed end to end yet:
+
+- **Offline mode** (Episodes 1, 3, 4, 5 and 6) has not been run by hand. Episodes 4 to 6 use small stand-in models that assume how the framework passes instructions and retrieved text to a model, so check their output before recording.
+- **Live providers** (Groq for Episodes 2 to 4, OpenAI for Episodes 5 and 6) have not been tried with real keys.
+- **PostgreSQL** in Episode 6 has not been run against a real database.
+
+Update this section as each episode is checked.
+
 Windows PowerShell:
 
 ```powershell
