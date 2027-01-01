@@ -88,4 +88,4 @@ services.AddPulseStackApp("support", app => app
     .Run("Helper"));
 ```
 
-The provider name is `Claude`. `BaseUrl` is optional and points the client at a gateway or proxy. The model id you name in `Model(...)` must be one the provider lists: its configured `Model`, its `AvailableModels`, or a named model added with `options.AddModel(...)`. The package is not part of the published package set yet.
+The provider name is `Claude`. `BaseUrl` is optional and points the client at a gateway or proxy. The model id you name in `Model(...)` must be one the provider lists: its configured `Model`, its `AvailableModels`, or a named model added with `options.AddModel(...)`.

@@ -51,7 +51,8 @@
                          Or '$(MSBuildProjectName)' == 'PulseStack.Knowledge'
                          Or '$(MSBuildProjectName)' == 'PulseStack.Knowledge.Postgres'
                          Or '$(MSBuildProjectName)' == 'PulseStack.Mcp'
-                         Or '$(MSBuildProjectName)' == 'PulseStack.AspNetCore'">
+                         Or '$(MSBuildProjectName)' == 'PulseStack.AspNetCore'
+                         Or '$(MSBuildProjectName)' == 'PulseStack.Providers.Claude'">
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 
