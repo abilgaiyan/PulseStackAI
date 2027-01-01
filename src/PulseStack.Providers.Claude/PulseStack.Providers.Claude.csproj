@@ -14,6 +14,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Not in the published package set yet; adding it is a release-process change (see development-packages.md). -->
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
 </Project>
