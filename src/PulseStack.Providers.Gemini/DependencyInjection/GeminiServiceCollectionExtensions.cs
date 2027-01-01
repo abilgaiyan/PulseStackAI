@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using PulseStack.Abstractions.Embeddings;
 using PulseStack.Core.DependencyInjection;
 using PulseStack.Providers.Gemini.Factories;
 using PulseStack.Providers.Gemini.Models;
@@ -62,6 +63,13 @@ public static class GeminiServiceCollectionExtensions
 
         services.TryAddSingleton<GeminiChatClientFactory>();
         services.TryAddSingleton<GeminiModelCatalogSource>();
+
+        if (!services.Any(d => d.ServiceType == typeof(GeminiEmbeddingGeneratorFactory)))
+        {
+            services.AddSingleton<GeminiEmbeddingGeneratorFactory>();
+            services.AddSingleton(provider => new EmbeddingGeneratorFactoryRegistration(
+                "Gemini", provider.GetRequiredService<GeminiEmbeddingGeneratorFactory>()));
+        }
     }
 
     /// <summary>

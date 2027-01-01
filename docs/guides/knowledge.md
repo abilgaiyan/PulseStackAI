@@ -2,7 +2,7 @@
 
 `PulseStack.Knowledge` turns documents into passages an agent can use. It implements `IKnowledgeSource`, the contract the agent runtime already understands: before an agent answers, the runtime asks every bound source for passages and adds them to the prompt as reference material.
 
-> Status: in the repository, not yet part of the published package set. OpenAI, Ollama and the OpenAI-compatible providers supply embeddings (see "Choosing the embedding model"); other providers can register an `IEmbeddingGenerator<string, Embedding<float>>` themselves.
+> Status: in the repository, not yet part of the published package set. OpenAI, Azure OpenAI, Gemini, Ollama and the OpenAI-compatible providers supply embeddings (see "Choosing the embedding model"); other providers can register an `IEmbeddingGenerator<string, Embedding<float>>` themselves.
 
 ```csharp
 IEmbeddingGenerator<string, Embedding<float>> embeddings = /* from a provider */;
@@ -77,7 +77,12 @@ services.AddPulseStackApp("Support", app => app
     ...);
 ```
 
-`UseOpenAI`, `UseOllama` (for example `nomic-embed-text`) and `UseOpenAICompatible` register embedding support under their provider name; the match ignores case. Without `Embeddings(...)`, an `IEmbeddingGenerator<string, Embedding<float>>` from the service collection is used. A provider with no embedding support fails at setup with the list of those that have it.
+`UseOpenAI`, `UseAzureOpenAI`, `UseGemini`, `UseOllama` (for example `nomic-embed-text`) and `UseOpenAICompatible` register embedding support under their provider name; the match ignores case. There are two ways to reach a provider:
+
+- **The provider's own package.** `Embeddings("Gemini", "gemini-embedding-001")` uses the Gemini API key you already gave `UseGemini`. `Embeddings("AzureOpenAI", "my-embedding-deployment")` names an embedding *deployment* in your Azure resource (the same meaning "model" has for Azure chat). `Embeddings("OpenAI", ...)` and `Embeddings("Ollama", ...)` work the same way.
+- **An OpenAI-compatible endpoint.** Any service that offers the OpenAI `/embeddings` API can be registered with `UseOpenAICompatible("MyProvider", options => { options.Endpoint = ...; options.ApiKey = ...; })` and used as `Embeddings("MyProvider", "model-name")`. Use a name other than a built-in provider's name, and check that the service really offers embeddings: Groq and Anthropic do not, and Claude models are usually paired with a separate embedding provider.
+
+The same provider can serve chat through one route and embeddings through the other. Without `Embeddings(...)`, an `IEmbeddingGenerator<string, Embedding<float>>` from the service collection is used. A provider with no embedding support fails at setup with the list of those that have it.
 
 A missing directory or a missing embedding generator is reported when the knowledge is first set up, with the path or the type to register in the message. A failing agent step never shows its cause (the message may hold secrets), so setup problems are raised before the step runs.
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using PulseStack.Abstractions.Embeddings;
 using PulseStack.Core.DependencyInjection;
 using PulseStack.Providers.AzureOpenAI.Factories;
 using PulseStack.Providers.AzureOpenAI.Models;
@@ -60,6 +61,13 @@ public static class AzureOpenAIServiceCollectionExtensions
 
         services.TryAddSingleton<AzureOpenAIChatClientFactory>();
         services.TryAddSingleton<AzureOpenAIModelCatalogSource>();
+
+        if (!services.Any(d => d.ServiceType == typeof(AzureOpenAIEmbeddingGeneratorFactory)))
+        {
+            services.AddSingleton<AzureOpenAIEmbeddingGeneratorFactory>();
+            services.AddSingleton(provider => new EmbeddingGeneratorFactoryRegistration(
+                "AzureOpenAI", provider.GetRequiredService<AzureOpenAIEmbeddingGeneratorFactory>()));
+        }
 
         return services;
     }
