@@ -9,6 +9,7 @@ The code for the video tutorial series, one folder per episode. Each episode is 
 | 3. Tools: let the agent look things up | `Episode03` | nothing offline; or `GROQ_API_KEY` for a real model |
 | 4. Workflows: steps and branches | `Episode04` | nothing offline (rule-based stand-in model); or `GROQ_API_KEY` |
 | 5. Knowledge: answer from your documents | `Episode05` | nothing offline (word-matching stand-in); or `OPENAI_API_KEY` for real embeddings and answers |
+| 6. Save the index (file or PostgreSQL) | `Episode06` | nothing offline; `OPENAI_API_KEY` for real embeddings; `PULSESTACK_POSTGRES` (a connection string) to save in PostgreSQL |
 
 Windows PowerShell:
 
